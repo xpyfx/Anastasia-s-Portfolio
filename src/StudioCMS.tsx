@@ -124,6 +124,34 @@ export function StudioCMS({
   const ytPreviewThumb = useMemo(() => buildYouTubeThumb(ytPreviewId), [ytPreviewId]);
   const driveVideoPreviewId = useMemo(() => extractGoogleDriveId(videoUrl), [videoUrl]);
   const assetVideoId = useMemo(() => extractAssetVideoId(videoUrl), [videoUrl]);
+  const [driveStreamStatus, setDriveStreamStatus] = useState<'idle' | 'checking' | 'streamable' | 'private'>('idle');
+
+  useEffect(() => {
+    if (!driveVideoPreviewId) {
+      setDriveStreamStatus('idle');
+      return;
+    }
+    let cancelled = false;
+    setDriveStreamStatus('checking');
+    const controller = new AbortController();
+    fetch(`/api/drive-video/${encodeURIComponent(driveVideoPreviewId)}`, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-1' },
+      signal: controller.signal,
+    })
+      .then((r) => {
+        if (cancelled) return;
+        const ct = (r.headers.get('content-type') || '').toLowerCase();
+        setDriveStreamStatus(r.ok && ct.startsWith('video/') ? 'streamable' : 'private');
+      })
+      .catch(() => {
+        if (!cancelled) setDriveStreamStatus('private');
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [driveVideoPreviewId]);
 
   useEffect(() => {
     const urls = newImageFiles.map((f) => URL.createObjectURL(f));
@@ -1282,8 +1310,18 @@ export function StudioCMS({
                       </div>
 
                       {driveVideoPreviewId && (
-                        <div className="rounded-lg border border-amber-300/30 bg-amber-500/10 px-3 py-2.5 text-[11px] leading-relaxed text-amber-100">
-                          偵測到 Google Drive 影片（ID：{driveVideoPreviewId}）。已自動轉為內嵌播放器（請確認雲端分享權限為「知道連結的任何人均可檢視」）。由於 Google Drive 無法自動靜音循環播放，若想和示範作品一樣自動播放，建議直接上方上傳 6MB 內的 MP4 檔或改用 YouTube 連結。
+                        <div
+                          className={`rounded-lg border px-3 py-2.5 text-[11px] leading-relaxed ${
+                            driveStreamStatus === 'streamable'
+                              ? 'border-sky-300/35 bg-sky-500/10 text-sky-100'
+                              : 'border-amber-300/30 bg-amber-500/10 text-amber-100'
+                          }`}
+                        >
+                          {driveStreamStatus === 'checking'
+                            ? `正在驗證 Google Drive 影片串流權限（ID：${driveVideoPreviewId}）...`
+                            : driveStreamStatus === 'streamable'
+                              ? `✓ 已偵測並連線至 Google Drive 公開影片（ID：${driveVideoPreviewId}）：將像示範作品一樣無邊框自動靜音循環播放，並完整等比適配在筆電螢幕內。`
+                              : `偵測到 Google Drive 影片（ID：${driveVideoPreviewId}），但目前無法直接串流（可能尚未開啟「知道連結的任何人均可檢視」權限）。請在 Google Drive 將此檔案共用權限設為「知道連結的任何人均可檢視」，即可立即自動循環播放且不裁切畫面；否則前台會暫時顯示 Drive 內嵌播放器。`}
                         </div>
                       )}
                     </div>

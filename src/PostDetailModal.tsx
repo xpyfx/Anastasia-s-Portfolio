@@ -51,6 +51,7 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
   const [imgIndex, setImgIndex] = useState(0);
   const [previewPdfUrl, setPreviewPdfUrl] = useState<string | null>(null);
   const [playYt, setPlayYt] = useState(true);
+  const [driveStreamFailed, setDriveStreamFailed] = useState(false);
   const [loadingAssets, setLoadingAssets] = useState(false);
 
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -128,6 +129,7 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
     setImgIndex(0);
     setPreviewPdfUrl(null);
     setPlayYt(true);
+    setDriveStreamFailed(false);
     setImages([]);
     setFiles([]);
     setUploadedVideoUrl(null);
@@ -324,7 +326,7 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
             </div>
           )}
 
-          {!images.length && !item.youtubeId && driveVideoId && (
+          {!images.length && !item.youtubeId && driveVideoId && driveStreamFailed && (
             <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
               <iframe
                 src={`https://drive.google.com/file/d/${driveVideoId}/preview`}
@@ -333,6 +335,32 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
                 allow="autoplay; fullscreen"
                 allowFullScreen
               />
+            </div>
+          )}
+
+          {!images.length && !item.youtubeId && driveVideoId && !driveStreamFailed && (
+            <div className="relative overflow-hidden rounded-xl bg-black">
+              <video
+                src={`/api/drive-video/${encodeURIComponent(driveVideoId)}`}
+                controls
+                autoPlay
+                muted
+                loop
+                playsInline
+                onError={() => setDriveStreamFailed(true)}
+                className="mx-auto max-h-[72vh] w-full object-contain"
+              />
+              <button
+                type="button"
+                onClick={handleAnimatedClose}
+                title={t.fullscreenExit}
+                aria-label={t.fullscreenExit}
+                className="absolute right-3.5 bottom-3.5 flex h-10 w-10 items-center justify-center rounded-lg border border-white/25 bg-[#08162a]/80 text-white backdrop-blur-md transition hover:scale-105 hover:border-white/60 hover:bg-[#0f325c]"
+              >
+                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current" aria-hidden="true">
+                  <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
+                </svg>
+              </button>
             </div>
           )}
 

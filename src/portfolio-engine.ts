@@ -475,6 +475,22 @@ export function initPortfolioEngine(
     galleryIdx = 0;
     const t = UI_COPY[lang];
 
+    const createAutoplayVideo = () => {
+      const vid = document.createElement('video');
+      vid.className = 'case-vid';
+      vid.muted = true;
+      vid.defaultMuted = true;
+      vid.autoplay = true;
+      vid.loop = true;
+      vid.playsInline = true;
+      vid.preload = 'auto';
+      vid.setAttribute('muted', '');
+      vid.setAttribute('autoplay', '');
+      vid.setAttribute('loop', '');
+      vid.setAttribute('playsinline', '');
+      return vid;
+    };
+
     // 1A. Uploaded Video Asset (asset://<id>)
     const assetVideoId = extractAssetVideoId(c.videoUrl);
     if (c.mediaType === 'video' && assetVideoId) {
@@ -486,12 +502,7 @@ export function initPortfolioEngine(
       loader.textContent = lang === 'zh' ? '載入作品影片中...' : 'Loading video...';
       wrap.appendChild(loader);
 
-      const vid = document.createElement('video');
-      vid.className = 'case-vid';
-      vid.muted = true;
-      vid.autoplay = true;
-      vid.loop = true;
-      vid.playsInline = true;
+      const vid = createAutoplayVideo();
       vid.style.opacity = '0';
       vid.style.transition = 'opacity 0.25s ease';
       wrap.appendChild(vid);
@@ -501,10 +512,13 @@ export function initPortfolioEngine(
       loadAssetBlobUrl(assetVideoId)
         .then((loaded) => {
           if (token !== activeRenderToken) return;
-          vid.onloadeddata = () => {
+          const reveal = () => {
             loader.style.display = 'none';
             vid.style.opacity = '1';
+            vid.play().catch(() => {});
           };
+          vid.onloadeddata = reveal;
+          vid.oncanplay = reveal;
           vid.src = loaded.url;
           vid.play().catch(() => {});
         })
@@ -516,22 +530,52 @@ export function initPortfolioEngine(
       return wrap;
     }
 
-    // 1B. Google Drive Video Link -> Embed /preview iframe
+    // 1B. Google Drive Video Link -> Stream via /api/drive-video/:id in native <video> (autoplay + object-fit: contain),
+    // falling back seamlessly to Drive /preview iframe if file is private/unshared.
     const driveVideoId = extractGoogleDriveId(c.videoUrl);
     if (c.mediaType === 'video' && driveVideoId) {
       const wrap = document.createElement('div');
-      wrap.className = 'screen-yt-wrap';
-      screenEl.classList.add('is-iframe-playing');
+      wrap.className = 'screen-gallery';
 
-      const iframe = document.createElement('iframe');
-      iframe.className = 'screen-yt-iframe';
-      iframe.src = `https://drive.google.com/file/d/${driveVideoId}/preview`;
-      iframe.title = c.title;
-      iframe.allow = 'autoplay; fullscreen';
-      iframe.allowFullscreen = true;
-      wrap.appendChild(iframe);
+      const loader = document.createElement('div');
+      loader.className = 'screen-img-loading';
+      loader.textContent = lang === 'zh' ? '載入作品影片中...' : 'Loading video...';
+      wrap.appendChild(loader);
 
+      const vid = createAutoplayVideo();
+      vid.style.opacity = '0';
+      vid.style.transition = 'opacity 0.25s ease';
+
+      const reveal = () => {
+        if (token !== activeRenderToken) return;
+        loader.style.display = 'none';
+        vid.style.opacity = '1';
+        vid.play().catch(() => {});
+      };
+      vid.onloadeddata = reveal;
+      vid.oncanplay = reveal;
+
+      vid.onerror = () => {
+        if (token !== activeRenderToken) return;
+        if (currentVideoEl === vid) currentVideoEl = null;
+        wrap.className = 'screen-yt-wrap';
+        wrap.innerHTML = '';
+        screenEl.classList.add('is-iframe-playing');
+
+        const iframe = document.createElement('iframe');
+        iframe.className = 'screen-yt-iframe';
+        iframe.src = `https://drive.google.com/file/d/${driveVideoId}/preview`;
+        iframe.title = c.title;
+        iframe.allow = 'autoplay; fullscreen';
+        iframe.allowFullscreen = true;
+        wrap.appendChild(iframe);
+      };
+
+      vid.src = `/api/drive-video/${encodeURIComponent(driveVideoId)}`;
+      wrap.appendChild(vid);
       screenStage.appendChild(wrap);
+      currentVideoEl = vid;
+      vid.play().catch(() => {});
       return wrap;
     }
 
@@ -541,12 +585,7 @@ export function initPortfolioEngine(
       const wrap = document.createElement('div');
       wrap.className = 'screen-gallery';
 
-      const vid = document.createElement('video');
-      vid.className = 'case-vid';
-      vid.muted = true;
-      vid.autoplay = true;
-      vid.loop = true;
-      vid.playsInline = true;
+      const vid = createAutoplayVideo();
       vid.src = safeVideoUrl;
       vid.style.opacity = '1';
 
