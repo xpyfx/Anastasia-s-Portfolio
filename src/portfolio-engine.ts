@@ -15,12 +15,16 @@ import {
   type PortfolioCase,
 } from './portfolio-store';
 
+const BASE = import.meta.env.BASE_URL || './';
+const resolvePublic = (p: string) =>
+  `${BASE.endsWith('/') ? BASE : BASE + '/'}${p.replace(/^\//, '')}`;
+
 const HX = (u: string) =>
   'https://images.higgs.ai/?default=1&output=webp&url=' + encodeURIComponent(u) + '&w=2048&q=85';
 const CF = 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/';
 
 const ASSETS = {
-  deskPlate: '/assets/aistudio/image_eacbf8d5.png',
+  deskPlate: resolvePublic('assets/aistudio/image_eacbf8d5.png'),
   casePlate: HX(CF + 'hf_20261111_001031_4a7c3fd9-2168-4219-9736-096a17bbb0e2.png'),
   badge:
     'https://images.higgs.ai/?default=1&output=webp&url=' +
@@ -29,12 +33,26 @@ const ASSETS = {
 };
 
 const GIRL_GAZE_FRAMES = [
-  '/assets/aistudio/1_9ea8ae2f.png',
-  '/assets/aistudio/2_9d77c586.png',
-  '/assets/aistudio/3_fbc36f62.png',
-  '/assets/aistudio/4_f53ece89.png',
-  '/assets/aistudio/5_009a6150.png',
+  resolvePublic('assets/aistudio/1_9ea8ae2f.png'),
+  resolvePublic('assets/aistudio/2_9d77c586.png'),
+  resolvePublic('assets/aistudio/3_fbc36f62.png'),
+  resolvePublic('assets/aistudio/4_f53ece89.png'),
+  resolvePublic('assets/aistudio/5_009a6150.png'),
 ] as const;
+
+const NAV_ICONS = {
+  home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
+  portfolio: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>`,
+  discuss: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`,
+  search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><line x1="20.5" y1="20.5" x2="16.35" y2="16.35"/></svg>`,
+};
+
+const STATION_ICONS = [
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M8 21h8M12 17v4"/></svg>`,
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><circle cx="11" cy="11" r="2"/></svg>`,
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2.5"/></svg>`,
+];
 
 const GAZE_STEP_PX = 55;
 const HERO_SCROLL_MAX = GAZE_STEP_PX * (GIRL_GAZE_FRAMES.length - 1);
@@ -81,7 +99,7 @@ export function initPortfolioEngine(
   const flashEl = $('.screen .flash');
   const screenStage = $('.screen-stage');
 
-  // Finder DOM inside .screen
+  const finderBar = $('.finder-bar');
   const finderBackBtn = $<HTMLButtonElement>('.finder-back-btn');
   const finderBackLbl = $('.finder-back-lbl');
   const finderFwdBtn = $<HTMLButtonElement>('.finder-fwd-btn');
@@ -99,7 +117,6 @@ export function initPortfolioEngine(
   const tag2 = $('.tag.t2');
   const tag3 = $('.tag.t3');
   const tag4 = $('.tag.t4');
-  const tags = $$('.tag');
   const logo = $('.logo');
   const hint = $('.hint');
   const hintText = $('.hint .hint-txt');
@@ -121,7 +138,791 @@ export function initPortfolioEngine(
   const nextLbl = $('.nav-case.next .lbl');
   const stationDock = $('.station-dock');
 
-  // Hydrate studio desk backdrop (painting out original figure cleanly while keeping left desk + chair)
+  if (!document.getElementById('anastasia-glass-dock-style')) {
+    const styleEl = document.createElement('style');
+    styleEl.id = 'anastasia-glass-dock-style';
+    styleEl.textContent = `
+      /* Hide scattered top floating tags; everything lives neatly in the centered bottom glass Dock */
+      .tag.t1, .tag.t2, .tag.t3, .tag.t4 {
+        display: none !important;
+      }
+
+      /* Finder Top Bar Layout: guarantee top-right circular search icon is always visible */
+      .finder-bar {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        padding-right: 14px !important;
+        overflow: visible !important;
+        z-index: 20 !important;
+      }
+      .finder-crumb {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+      }
+      .finder-count {
+        flex-shrink: 0 !important;
+      }
+
+      /* macOS 26 Tahoe Liquid Glass Segmented [<] [>] Capsule Pill */
+      .finder-back-lbl {
+        display: none !important;
+      }
+      .finder-nav-capsule {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 3px !important;
+        padding: 3px !important;
+        border-radius: 999px !important;
+        background: rgba(255, 255, 255, 0.12) !important;
+        backdrop-filter: blur(18px) saturate(165%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.24) !important;
+        box-shadow: 0 4px 12px rgba(3, 12, 28, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+        flex-shrink: 0 !important;
+      }
+      .finder-nav-capsule .finder-back-btn,
+      .finder-nav-capsule .finder-fwd-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border-radius: 999px !important;
+        border: none !important;
+        background: rgba(255, 255, 255, 0.22) !important;
+        color: #ffffff !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+        transition: background 0.2s ease, opacity 0.2s ease, transform 0.18s ease !important;
+      }
+      .finder-nav-capsule .finder-back-btn:not(:disabled):hover,
+      .finder-nav-capsule .finder-fwd-btn:not(:disabled):hover {
+        background: rgba(255, 255, 255, 0.36) !important;
+      }
+      .finder-nav-capsule .finder-back-btn:disabled,
+      .finder-nav-capsule .finder-fwd-btn:disabled {
+        background: transparent !important;
+        box-shadow: none !important;
+        opacity: 0.34 !important;
+      }
+
+      /* Top-right Circular Glass Search Button & Expandable Glass Input */
+      .finder-search-wrap {
+        position: relative !important;
+        z-index: 30 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        flex-shrink: 0 !important;
+      }
+      .finder-search-input {
+        width: 0;
+        opacity: 0;
+        padding: 0;
+        height: 26px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.34);
+        background: rgba(10, 24, 48, 0.82);
+        backdrop-filter: blur(18px) saturate(165%);
+        -webkit-backdrop-filter: blur(18px) saturate(165%);
+        color: #ffffff;
+        font-size: 12px;
+        outline: none;
+        pointer-events: none;
+        transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, padding 0.28s ease;
+      }
+      .finder-search-input::placeholder {
+        color: rgba(255, 255, 255, 0.58);
+      }
+      .finder-search-wrap.is-open .finder-search-input {
+        width: 148px;
+        opacity: 1;
+        padding: 0 11px;
+        pointer-events: auto;
+      }
+      .finder-search-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 26px !important;
+        height: 26px !important;
+        min-width: 26px !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(255, 255, 255, 0.34) !important;
+        background: rgba(255, 255, 255, 0.18) !important;
+        backdrop-filter: blur(18px) saturate(165%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+        box-shadow: 0 4px 12px rgba(3, 12, 28, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.44) !important;
+        color: #ffffff !important;
+        cursor: pointer !important;
+        transition: background 0.2s ease, transform 0.2s ease !important;
+      }
+      .finder-search-btn:hover,
+      .finder-search-wrap.is-open .finder-search-btn {
+        background: rgba(255, 255, 255, 0.34) !important;
+      }
+      .finder-search-btn svg {
+        width: 13px !important;
+        height: 13px !important;
+        display: block !important;
+      }
+
+      /* CRITICAL FIX: Hide finder-shell when viewing a single work in detail mode so screen-stage is never covered */
+      .screen:not(.is-finder) .finder-shell {
+        display: none !important;
+        pointer-events: none !important;
+      }
+      .screen:not(.is-finder) .screen-stage {
+        display: flex !important;
+        opacity: 1 !important;
+        z-index: 4 !important;
+      }
+
+      /* Floating Detached Frosted Glass Sidebar with Right-edge Drop Shadow + Dedicated Scrollable Grid */
+      .finder-shell {
+        position: relative !important;
+        display: flex !important;
+        align-items: stretch !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: calc(100% - 44px) !important;
+        gap: 12px !important;
+        padding: 10px 12px 12px 10px !important;
+        overflow: hidden !important;
+        z-index: 5 !important;
+      }
+      .finder-sidebar {
+        position: relative !important;
+        flex-shrink: 0 !important;
+        overflow-y: auto !important;
+        border-radius: 18px !important;
+        background: linear-gradient(
+          165deg,
+          rgba(255, 255, 255, 0.16) 0%,
+          rgba(255, 255, 255, 0.08) 100%
+        ) !important;
+        backdrop-filter: blur(26px) saturate(185%) !important;
+        -webkit-backdrop-filter: blur(26px) saturate(185%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.28) !important;
+        box-shadow:
+          12px 0 28px -4px rgba(2, 10, 26, 0.52),
+          0 12px 32px rgba(2, 10, 26, 0.38),
+          inset 0 1px 0 rgba(255, 255, 255, 0.42),
+          inset -1px 0 0 rgba(255, 255, 255, 0.14) !important;
+        padding: 12px 10px !important;
+        z-index: 6 !important;
+      }
+      .finder-main {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+      }
+      .finder-tags-bar {
+        flex-shrink: 0 !important;
+      }
+      .finder-grid {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain !important;
+        padding-right: 4px !important;
+        padding-bottom: 18px !important;
+      }
+
+      /* Sidebar Items with Icons & Sliding Translucent Glass Capsule */
+      .finder-side-stations,
+      .finder-side-tags {
+        position: relative !important;
+      }
+      .finder-side-item {
+        position: relative !important;
+        z-index: 2 !important;
+        background: transparent !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 6px !important;
+        transition: color 0.22s ease !important;
+      }
+      .finder-side-item .lbl {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 7px !important;
+        min-width: 0 !important;
+      }
+      .finder-side-item .side-ico {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 15px !important;
+        height: 15px !important;
+        flex-shrink: 0 !important;
+        opacity: 0.9 !important;
+      }
+      .finder-side-item .side-ico svg {
+        width: 14px !important;
+        height: 14px !important;
+      }
+      .finder-side-item.is-active {
+        background: transparent !important;
+        box-shadow: none !important;
+      }
+      .finder-glass-pill {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 30px;
+        border-radius: 999px;
+        pointer-events: none;
+        z-index: 1;
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.14));
+        backdrop-filter: blur(14px) saturate(165%);
+        -webkit-backdrop-filter: blur(14px) saturate(165%);
+        border: 1px solid rgba(255, 255, 255, 0.54);
+        box-shadow:
+          0 4px 14px rgba(6, 20, 44, 0.18),
+          inset 0 1px 0 rgba(255, 255, 255, 0.78),
+          inset 0 -1px 0 rgba(255, 255, 255, 0.2);
+        transform-origin: center center;
+        will-change: transform, height;
+      }
+
+      /* Finder Thumbnail Cards */
+      .finder-card {
+        position: relative !important;
+        display: flex !important;
+        flex-direction: column !important;
+        border-radius: 14px !important;
+        background: rgba(255, 255, 255, 0.12) !important;
+        backdrop-filter: blur(16px) saturate(155%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(155%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.22) !important;
+        box-shadow: 0 8px 24px rgba(4, 15, 34, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+        transform-style: preserve-3d;
+        will-change: transform;
+        cursor: pointer !important;
+        transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease !important;
+      }
+      .finder-card .finder-thumb {
+        width: 100% !important;
+        aspect-ratio: 16 / 10 !important;
+        min-height: 82px !important;
+        border-radius: 10px !important;
+        overflow: hidden !important;
+        position: relative !important;
+        flex-shrink: 0 !important;
+      }
+      .finder-card .finder-thumb img,
+      .finder-card .finder-thumb video {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: cover !important;
+        display: block !important;
+      }
+      .finder-card::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        opacity: var(--spot-o, 0);
+        transition: opacity 0.25s ease;
+        background: radial-gradient(
+          210px circle at var(--mx, 50%) var(--my, 50%),
+          rgba(255, 255, 255, 0.32),
+          rgba(165, 216, 255, 0.12) 45%,
+          transparent 75%
+        );
+        z-index: 4;
+      }
+      .finder-card::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        padding: 1.5px;
+        pointer-events: none;
+        opacity: var(--spot-o, 0);
+        transition: opacity 0.25s ease;
+        background: radial-gradient(
+          150px circle at var(--mx, 50%) var(--my, 50%),
+          rgba(255, 255, 255, 0.95),
+          rgba(125, 211, 252, 0.5) 45%,
+          transparent 75%
+        );
+        -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        z-index: 5;
+      }
+
+      /* Floating Centered Glass Dock */
+      .station-dock {
+        position: fixed !important;
+        left: 50% !important;
+        bottom: 18px !important;
+        right: auto !important;
+        top: auto !important;
+        transform: translateX(-50%) !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        visibility: visible !important;
+        overflow: visible !important;
+        height: auto !important;
+        min-height: 58px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 10px !important;
+        padding: 8px 14px !important;
+        border-radius: 999px !important;
+        background: rgba(12, 34, 64, 0.52) !important;
+        backdrop-filter: blur(22px) saturate(180%) !important;
+        -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.28) !important;
+        box-shadow: 0 14px 36px rgba(3, 12, 28, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
+        z-index: 45 !important;
+      }
+      .station-dock .station-pill {
+        position: relative !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 42px !important;
+        height: 42px !important;
+        min-width: 42px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border-radius: 999px !important;
+        background: rgba(255, 255, 255, 0.14) !important;
+        border: 1px solid rgba(255, 255, 255, 0.24) !important;
+        color: #ffffff !important;
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.02em !important;
+        cursor: pointer !important;
+        transform-origin: bottom center !important;
+        transform: translateY(var(--dock-ty, 0px)) scale(var(--dock-scale, 1)) !important;
+        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease !important;
+        z-index: 2;
+      }
+      .station-dock .station-pill:hover {
+        z-index: 10;
+      }
+      .station-dock .station-pill svg {
+        width: 19px;
+        height: 19px;
+        pointer-events: none;
+      }
+      .station-dock .station-pill.is-active {
+        background: rgba(255, 255, 255, 0.94) !important;
+        color: #081d38 !important;
+        border-color: #ffffff !important;
+        box-shadow: 0 6px 18px rgba(255, 255, 255, 0.35) !important;
+      }
+      .station-dock .station-pill.is-active::after {
+        content: '';
+        position: absolute;
+        bottom: -5px;
+        width: 4px;
+        height: 4px;
+        border-radius: 999px;
+        background: #ffffff;
+      }
+      .station-dock .dock-sep {
+        width: 1px;
+        height: 22px;
+        background: rgba(255, 255, 255, 0.22);
+        margin: 0 2px;
+        flex-shrink: 0;
+      }
+      .hint {
+        bottom: 86px !important;
+      }
+
+      /* Recent.design-style FLIP Fullscreen Lightbox Overlay */
+      .ana-lightbox {
+        position: fixed;
+        inset: 0;
+        z-index: 120;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 36px 86px;
+        background: rgba(6, 15, 32, 0.68);
+        backdrop-filter: blur(22px) saturate(165%);
+        -webkit-backdrop-filter: blur(22px) saturate(165%);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .ana-lightbox.is-open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .ana-lb-panel {
+        position: relative;
+        width: min(1160px, 100%);
+        height: min(740px, 86vh);
+        display: grid;
+        grid-template-columns: 330px minmax(0, 1fr);
+        border-radius: 26px;
+        overflow: hidden;
+        background: rgba(14, 28, 52, 0.84);
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        box-shadow: 0 34px 90px rgba(2, 8, 22, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      }
+      .ana-lb-left {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 26px 24px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
+        border-right: 1px solid rgba(255, 255, 255, 0.14);
+        overflow-y: auto;
+        color: #f8fafc;
+      }
+      .ana-lb-ticket {
+        background: #f8fafc;
+        color: #0f172a;
+        border-radius: 14px;
+        padding: 16px 18px;
+        box-shadow: 0 10px 24px rgba(2, 8, 22, 0.28);
+        margin-bottom: 18px;
+      }
+      .ana-lb-ticket-title {
+        font-size: 22px;
+        font-weight: 800;
+        line-height: 1.25;
+        margin-bottom: 10px;
+        color: #09152a;
+      }
+      .ana-lb-ticket-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        color: #475569;
+        padding: 4px 0;
+        border-top: 1px dashed rgba(15, 23, 42, 0.16);
+      }
+      .ana-lb-kicker {
+        display: inline-block;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: #93c5fd;
+        margin-bottom: 10px;
+      }
+      .ana-lb-desc {
+        font-size: 14px;
+        line-height: 1.68;
+        color: rgba(248, 250, 252, 0.88);
+        white-space: pre-wrap;
+        margin-bottom: 16px;
+      }
+      .ana-lb-links {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .ana-lb-link-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 9px 12px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        transition: background 0.2s ease;
+      }
+      .ana-lb-link-btn:hover {
+        background: rgba(255, 255, 255, 0.22);
+      }
+      .ana-lb-counter {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: rgba(255, 255, 255, 0.56);
+        padding-top: 14px;
+      }
+      .ana-lb-right {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: radial-gradient(circle at center, rgba(255, 255, 255, 0.06), rgba(4, 10, 22, 0.55));
+        overflow: hidden;
+      }
+      .ana-lb-media-box {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transform-origin: center center;
+        will-change: transform, opacity;
+      }
+      .ana-lb-media-box img,
+      .ana-lb-media-box video {
+        max-width: 100%;
+        max-height: 100%;
+        border-radius: 14px;
+        object-fit: contain;
+        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.5);
+      }
+      .ana-lb-media-box iframe {
+        width: 100%;
+        height: 100%;
+        border: none;
+        border-radius: 14px;
+      }
+      .ana-lb-close {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        z-index: 15;
+        width: 36px;
+        height: 36px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        background: rgba(15, 23, 42, 0.62);
+        backdrop-filter: blur(12px);
+        color: #ffffff;
+        font-size: 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 0.2s ease, transform 0.2s ease;
+      }
+      .ana-lb-close:hover {
+        background: rgba(255, 255, 255, 0.26);
+        transform: scale(1.06);
+      }
+      .ana-lb-arrow {
+        position: fixed;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 130;
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        background: none;
+        border: none;
+        color: #ffffff;
+        cursor: pointer;
+        transition: transform 0.2s ease, opacity 0.2s ease;
+      }
+      .ana-lb-arrow.prev { left: 22px; }
+      .ana-lb-arrow.next { right: 22px; }
+      .ana-lb-arrow .circle {
+        width: 44px;
+        height: 44px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.16);
+        backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.34);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+      }
+      .ana-lb-arrow:hover .circle {
+        background: rgba(255, 255, 255, 0.32);
+        transform: scale(1.08);
+      }
+      .ana-lb-arrow .lbl {
+        font-size: 11px;
+        font-weight: 600;
+        text-align: center;
+        line-height: 1.25;
+        opacity: 0.85;
+      }
+      .ana-lb-gallery-bar {
+        position: absolute;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.72);
+        backdrop-filter: blur(14px);
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .ana-lb-gallery-bar button {
+        background: none;
+        border: none;
+        color: #ffffff;
+        font-size: 16px;
+        cursor: pointer;
+        padding: 0 4px;
+      }
+      @media (max-width: 820px) {
+        .ana-lightbox { padding: 16px; }
+        .ana-lb-panel {
+          grid-template-columns: 1fr;
+          grid-template-rows: minmax(0, 1fr) auto;
+          height: 88vh;
+        }
+        .ana-lb-left { order: 2; max-height: 36vh; border-right: none; border-top: 1px solid rgba(255,255,255,0.14); }
+        .ana-lb-right { order: 1; }
+      }
+    `;
+    document.head.appendChild(styleEl);
+  }
+
+  // Wrap [<] [>] into a single macOS Tahoe Liquid Glass segmented capsule pill
+  if (finderBackBtn && finderFwdBtn && !finderBackBtn.closest('.finder-nav-capsule')) {
+    const capsule = document.createElement('div');
+    capsule.className = 'finder-nav-capsule';
+    finderBackBtn.parentNode?.insertBefore(capsule, finderBackBtn);
+    capsule.appendChild(finderBackBtn);
+    capsule.appendChild(finderFwdBtn);
+  }
+
+  // Top-right circular glass Search button + real-time keyword filtering input (placed right before finderCount so it never clips)
+  let searchQuery = '';
+  let searchInputEl: HTMLInputElement | null = null;
+  if (finderBar && !finderBar.querySelector('.finder-search-wrap')) {
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'finder-search-wrap';
+
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.className = 'finder-search-input';
+    input.placeholder = '搜尋關鍵字...';
+    input.addEventListener('click', (e) => e.stopPropagation());
+    input.addEventListener('input', () => {
+      searchQuery = input.value.trim().toLowerCase();
+      idx = 0;
+      fillSidePanel();
+      void renderFinderView();
+    });
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        searchQuery = '';
+        input.value = '';
+        searchWrap.classList.remove('is-open');
+        fillSidePanel();
+        void renderFinderView();
+      }
+    });
+
+    const searchBtn = document.createElement('button');
+    searchBtn.type = 'button';
+    searchBtn.className = 'finder-search-btn';
+    searchBtn.setAttribute('aria-label', 'Search');
+    searchBtn.innerHTML = NAV_ICONS.search;
+    searchBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !searchWrap.classList.contains('is-open');
+      searchWrap.classList.toggle('is-open', willOpen);
+      if (willOpen) {
+        if (screenView !== 'finder' && mode === 'case') {
+          void enterFinder(true);
+        }
+        setTimeout(() => input.focus(), 60);
+      } else if (searchQuery) {
+        searchQuery = '';
+        input.value = '';
+        fillSidePanel();
+        void renderFinderView();
+      }
+    });
+
+    searchWrap.append(input, searchBtn);
+    if (finderCount && finderCount.parentNode === finderBar) {
+      finderBar.insertBefore(searchWrap, finderCount);
+    } else {
+      finderBar.appendChild(searchWrap);
+    }
+    searchInputEl = input;
+  }
+
+  // Build Recent.design-style FLIP Fullscreen Lightbox Overlay
+  let lightboxEl = document.querySelector<HTMLElement>('.ana-lightbox');
+  if (!lightboxEl) {
+    lightboxEl = document.createElement('div');
+    lightboxEl.className = 'ana-lightbox';
+    lightboxEl.innerHTML = `
+      <button type="button" class="ana-lb-arrow prev" aria-label="Previous work">
+        <span class="circle">←</span>
+        <span class="lbl">上一個<br/>作品</span>
+      </button>
+      <div class="ana-lb-panel">
+        <button type="button" class="ana-lb-close" aria-label="Close">×</button>
+        <div class="ana-lb-left">
+          <div>
+            <div class="ana-lb-ticket">
+              <div class="ana-lb-ticket-title"></div>
+              <div class="ana-lb-ticket-rows"></div>
+            </div>
+            <div class="ana-lb-kicker"></div>
+            <div class="ana-lb-desc"></div>
+            <div class="ana-lb-links"></div>
+          </div>
+          <div class="ana-lb-counter"></div>
+        </div>
+        <div class="ana-lb-right">
+          <div class="ana-lb-media-box"></div>
+        </div>
+      </div>
+      <button type="button" class="ana-lb-arrow next" aria-label="Next work">
+        <span class="circle">→</span>
+        <span class="lbl">下一個<br/>作品</span>
+      </button>
+    `;
+    document.body.appendChild(lightboxEl);
+  }
+
+  const lbPanel = lightboxEl.querySelector<HTMLElement>('.ana-lb-panel')!;
+  const lbCloseBtn = lightboxEl.querySelector<HTMLButtonElement>('.ana-lb-close')!;
+  const lbPrevBtn = lightboxEl.querySelector<HTMLButtonElement>('.ana-lb-arrow.prev')!;
+  const lbNextBtn = lightboxEl.querySelector<HTMLButtonElement>('.ana-lb-arrow.next')!;
+  const lbTitle = lightboxEl.querySelector<HTMLElement>('.ana-lb-ticket-title')!;
+  const lbTicketRows = lightboxEl.querySelector<HTMLElement>('.ana-lb-ticket-rows')!;
+  const lbKicker = lightboxEl.querySelector<HTMLElement>('.ana-lb-kicker')!;
+  const lbDesc = lightboxEl.querySelector<HTMLElement>('.ana-lb-desc')!;
+  const lbLinks = lightboxEl.querySelector<HTMLElement>('.ana-lb-links')!;
+  const lbCounter = lightboxEl.querySelector<HTMLElement>('.ana-lb-counter')!;
+  const lbMediaBox = lightboxEl.querySelector<HTMLElement>('.ana-lb-media-box')!;
+
+  let lightboxOpen = false;
+  let lightboxGalleryIdx = 0;
+  let lightboxRenderToken = 0;
+
+  // Hydrate studio desk backdrop
   const plateReady = new Promise<void>((resolve) => {
     const srcImg = new Image();
     srcImg.onload = () => {
@@ -184,7 +985,6 @@ export function initPortfolioEngine(
     srcImg.src = ASSETS.deskPlate;
   });
 
-  // Hydrate female hero gaze frames (1 -> 2 -> 3 -> 4 -> 5, left to right) & studio assets
   cutFrames.forEach((imgEl, i) => {
     const src = GIRL_GAZE_FRAMES[i] || GIRL_GAZE_FRAMES[0];
     imgEl.src = src;
@@ -195,7 +995,6 @@ export function initPortfolioEngine(
   const badgePh = badge.querySelector<HTMLElement>('.ph');
   if (badgePh) badgePh.style.backgroundImage = `url("${GIRL_GAZE_FRAMES[2]}")`;
 
-  // Clone badge for mobile UI layer (after hydrating headshot & strap)
   const mBadge = badge.cloneNode(true) as HTMLElement;
   mBadgeWrap.appendChild(mBadge);
 
@@ -204,9 +1003,9 @@ export function initPortfolioEngine(
   let cases: PortfolioCase[] = [...STARTER_CASES];
   let mode: 'hero' | 'case' = 'hero';
   let stationIdx = 0;
-  let screenView: 'finder' | 'detail' = 'detail';
-  let selectedTagKey = 'ALL'; // normalized lowercase key or 'ALL'
-  let idx = 0; // index within getFilteredCases()
+  let screenView: 'finder' | 'detail' = 'finder';
+  let selectedTagKey = 'ALL';
+  let idx = 0;
   const lastViewedCaseIdByStation = new Map<string, string>();
   let busy = false;
   let modalOpen = false;
@@ -219,6 +1018,9 @@ export function initPortfolioEngine(
   let heroScrollPos = 0;
   let lastGazeStepAt = 0;
   let diveReadyAt = 0;
+
+  let prevStationPillRect: { top: number; height: number } | null = null;
+  let prevTagPillRect: { top: number; height: number } | null = null;
 
   function escapeHtml(str: string): string {
     return str
@@ -282,12 +1084,23 @@ export function initPortfolioEngine(
   }
 
   function getFilteredCases(stationId = getActiveStation().id): PortfolioCase[] {
-    const stCases = getStationCases(stationId);
-    if (selectedTagKey === 'ALL') return stCases;
-    return stCases.filter((c) => {
-      const loc = resolveLocalizedCase(c);
-      return normalizeTagKey(loc.keyLabel || '') === selectedTagKey;
-    });
+    let stCases = getStationCases(stationId);
+    if (selectedTagKey !== 'ALL') {
+      stCases = stCases.filter((c) => {
+        const loc = resolveLocalizedCase(c);
+        return normalizeTagKey(loc.keyLabel || '') === selectedTagKey;
+      });
+    }
+    if (searchQuery) {
+      const terms = searchQuery.split(/\s+/).filter(Boolean);
+      stCases = stCases.filter((c) => {
+        const loc = resolveLocalizedCase(c);
+        const linkText = (c.links || []).map((l) => `${l.label} ${l.url}`).join(' ');
+        const hay = `${loc.title} ${c.title} ${loc.keyLabel} ${c.keyLabel} ${loc.row1} ${loc.row2} ${loc.row3} ${loc.description} ${c.description} ${linkText}`.toLowerCase();
+        return terms.every((term) => hay.includes(term));
+      });
+    }
+    return stCases;
   }
 
   function getSelectedTagLabel(stationId = getActiveStation().id): string {
@@ -305,26 +1118,157 @@ export function initPortfolioEngine(
     return true;
   }
 
-  function renderStationDock() {
+  function positionSidebarGlassCapsule(
+    container: Element,
+    prevRect: { top: number; height: number } | null
+  ): { top: number; height: number } | null {
+    const activeBtn = container.querySelector<HTMLElement>('.finder-side-item.is-active');
+    if (!activeBtn) return null;
+
+    let pill = container.querySelector<HTMLElement>('.finder-glass-pill');
+    if (!pill) {
+      pill = document.createElement('div');
+      pill.className = 'finder-glass-pill';
+      container.prepend(pill);
+    }
+
+    const targetTop = activeBtn.offsetTop;
+    const targetHeight = activeBtn.offsetHeight || 30;
+    pill.style.top = `${targetTop}px`;
+    pill.style.height = `${targetHeight}px`;
+
+    if (prevRect && !RM && Math.abs(prevRect.top - targetTop) > 1) {
+      const dy = prevRect.top - targetTop;
+      const dist = Math.abs(dy);
+      const stretchY = Math.min(1.38, 1 + dist / 140);
+      const squashX = Math.max(0.93, 1 - dist / 900);
+
+      pill.getAnimations().forEach((a) => a.cancel());
+      pill.animate(
+        [
+          { transform: `translateY(${dy}px) scaleY(1) scaleX(1)`, offset: 0 },
+          {
+            transform: `translateY(${dy * 0.45}px) scaleY(${stretchY.toFixed(3)}) scaleX(${squashX.toFixed(3)})`,
+            offset: 0.42,
+          },
+          { transform: `translateY(${dy * -0.08}px) scaleY(0.96) scaleX(1.02)`, offset: 0.78 },
+          { transform: 'translateY(0px) scaleY(1) scaleX(1)', offset: 1 },
+        ],
+        {
+          duration: 460,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'forwards',
+        }
+      );
+    }
+
+    return { top: targetTop, height: targetHeight };
+  }
+
+  function updateDockMagnification(hoverIndex: number | null) {
+    if (!stationDock) return;
+    const pills = Array.from(stationDock.querySelectorAll<HTMLElement>('.station-pill'));
+    pills.forEach((pill, i) => {
+      if (hoverIndex === null) {
+        pill.style.setProperty('--dock-scale', '1');
+        pill.style.setProperty('--dock-ty', '0px');
+        return;
+      }
+      const dist = Math.abs(i - hoverIndex);
+      if (dist === 0) {
+        pill.style.setProperty('--dock-scale', '1.3');
+        pill.style.setProperty('--dock-ty', '-7px');
+      } else if (dist === 1) {
+        pill.style.setProperty('--dock-scale', '1.14');
+        pill.style.setProperty('--dock-ty', '-3px');
+      } else if (dist === 2) {
+        pill.style.setProperty('--dock-scale', '1.04');
+        pill.style.setProperty('--dock-ty', '-1px');
+      } else {
+        pill.style.setProperty('--dock-scale', '1');
+        pill.style.setProperty('--dock-ty', '0px');
+      }
+    });
+  }
+
+  function renderBottomDock() {
     if (!stationDock) return;
     stationDock.innerHTML = '';
-    stations.forEach((st, i) => {
+    const t = UI_COPY[lang];
+
+    const addDockButton = (
+      contentHtml: string,
+      ariaLabel: string,
+      isActive: boolean,
+      onClick: () => void
+    ) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'station-pill' + (i === stationIdx ? ' is-active' : '');
-      const numSpan = document.createElement('span');
-      numSpan.className = 'num';
-      numSpan.textContent = String(i + 1).padStart(2, '0');
-      const txtSpan = document.createElement('span');
-      txtSpan.textContent = getStationTitle(st);
-      btn.append(numSpan, txtSpan);
+      btn.className = 'station-pill' + (isActive ? ' is-active' : '');
+      btn.setAttribute('aria-label', ariaLabel);
+      btn.innerHTML = contentHtml;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (busy || i === stationIdx) return;
-        void switchToStation(i, i > stationIdx ? 'down' : 'up');
+        onClick();
       });
       stationDock.appendChild(btn);
+    };
+
+    const addSeparator = () => {
+      const sep = document.createElement('span');
+      sep.className = 'dock-sep';
+      stationDock.appendChild(sep);
+    };
+
+    if (mode === 'hero') {
+      addDockButton(NAV_ICONS.home, 'Home', true, () => {
+        setGaze(0);
+        heroScrollPos = 0;
+      });
+      addDockButton(NAV_ICONS.portfolio, 'Works', false, () => {
+        if (!busy) void toCase(0, 'finder');
+      });
+      addSeparator();
+      addDockButton(`<span>${t.navLanguage}</span>`, 'Language', false, () => {
+        callbacks.onToggleLanguage?.();
+      });
+      addDockButton(NAV_ICONS.discuss, 'Contact', false, () => {
+        tag4?.click();
+      });
+    } else {
+      addDockButton(NAV_ICONS.home, 'Home', false, () => {
+        if (!busy) void toHero(0);
+      });
+      addSeparator();
+      stations.forEach((st, i) => {
+        addDockButton(
+          STATION_ICONS[i % STATION_ICONS.length],
+          getStationTitle(st),
+          i === stationIdx,
+          () => {
+            if (busy) return;
+            if (i === stationIdx) {
+              if (screenView !== 'finder') void enterFinder(true);
+            } else {
+              void switchToStation(i, i > stationIdx ? 'down' : 'up', 'finder');
+            }
+          }
+        );
+      });
+      addSeparator();
+      addDockButton(`<span>${t.navLanguage}</span>`, 'Language', false, () => {
+        callbacks.onToggleLanguage?.();
+      });
+      addDockButton(NAV_ICONS.discuss, 'Contact', false, () => {
+        tag4?.click();
+      });
+    }
+
+    const allPills = Array.from(stationDock.querySelectorAll<HTMLElement>('.station-pill'));
+    allPills.forEach((pill, idxPill) => {
+      pill.addEventListener('pointerenter', () => updateDockMagnification(idxPill));
     });
+    stationDock.onpointerleave = () => updateDockMagnification(null);
   }
 
   function syncFinderChrome() {
@@ -332,14 +1276,9 @@ export function initPortfolioEngine(
     const st = getActiveStation();
     const stTitle = getStationTitle(st);
     const filtered = getFilteredCases(st.id);
-    const stNum = String(stationIdx + 1).padStart(2, '0');
 
     screenEl.classList.toggle('is-finder', screenView === 'finder');
-    if (finderBackLbl) finderBackLbl.textContent = t.finderBack;
-    finderBackBtn?.setAttribute('aria-label', t.finderBack);
-    finderBackBtn?.setAttribute('title', t.finderBack);
-    finderFwdBtn?.setAttribute('aria-label', t.finderForward);
-    finderFwdBtn?.setAttribute('title', t.finderForward);
+    if (finderBackLbl) finderBackLbl.textContent = '';
 
     if (finderSideStationsHdr) finderSideStationsHdr.textContent = t.finderComputersHeading;
     if (finderSideTagsHdr) finderSideTagsHdr.textContent = t.finderTagsHeading;
@@ -347,15 +1286,15 @@ export function initPortfolioEngine(
     if (screenView === 'detail') {
       const current = filtered[idx];
       const cLoc = current ? resolveLocalizedCase(current) : null;
-      finderCrumb.textContent = cLoc
-        ? `${t.stationPrefix} ${stNum} · ${stTitle} / ${cLoc.title}`
-        : `${t.stationPrefix} ${stNum} · ${stTitle}`;
+      finderCrumb.textContent = cLoc ? cLoc.title : stTitle;
       finderBackBtn.disabled = false;
       finderFwdBtn.disabled = true;
     } else {
       const tagText = selectedTagKey === 'ALL' ? t.finderAllTag : getSelectedTagLabel(st.id);
-      finderCrumb.textContent = `${t.stationPrefix} ${stNum} · ${stTitle} / ${tagText}`;
-      finderBackBtn.disabled = selectedTagKey === 'ALL' && stationIdx === 0;
+      finderCrumb.textContent = searchQuery
+        ? `${stTitle} / “${searchQuery}”`
+        : `${stTitle} / ${tagText}`;
+      finderBackBtn.disabled = selectedTagKey === 'ALL' && stationIdx === 0 && !searchQuery;
       finderFwdBtn.disabled = filtered.length === 0;
     }
 
@@ -366,18 +1305,24 @@ export function initPortfolioEngine(
 
   function applyLanguageUI() {
     const t = UI_COPY[lang];
-    tag1.textContent = t.navStudio;
-    tag2.textContent = t.navPortfolio;
-    tag3.textContent = t.navLanguage;
-    tag4.textContent = t.navDiscuss;
     if (hintText) hintText.textContent = t.scrollHint;
     if (prevLbl) prevLbl.innerHTML = t.prevCaseHtml;
     if (nextLbl) nextLbl.innerHTML = t.nextCaseHtml;
-    if (screenExpandBtn) {
-      screenExpandBtn.setAttribute('aria-label', t.fullscreenOpen);
-      screenExpandBtn.title = t.fullscreenOpen;
+    if (lbPrevBtn) {
+      const lbl = lbPrevBtn.querySelector('.lbl');
+      if (lbl) lbl.innerHTML = t.prevCaseHtml;
     }
-    renderStationDock();
+    if (lbNextBtn) {
+      const lbl = lbNextBtn.querySelector('.lbl');
+      if (lbl) lbl.innerHTML = t.nextCaseHtml;
+    }
+    if (screenExpandBtn) {
+      screenExpandBtn.setAttribute('aria-label', 'Fullscreen');
+    }
+    if (searchInputEl) {
+      searchInputEl.placeholder = lang === 'zh' ? '搜尋關鍵字...' : 'Search keyword...';
+    }
+    renderBottomDock();
     syncFinderChrome();
     if (mode === 'case') {
       fillSidePanel();
@@ -386,8 +1331,12 @@ export function initPortfolioEngine(
           void renderFinderView();
         } else {
           const filtered = getFilteredCases();
-          if (filtered[idx]) void renderCaseMedia(filtered[idx]);
-          else void enterFinder(false);
+          if (filtered[idx]) {
+            void renderCaseMedia(filtered[idx]);
+            if (lightboxOpen) void populateLightbox(filtered[idx], false);
+          } else {
+            void enterFinder(false);
+          }
         }
       }
     }
@@ -459,7 +1408,7 @@ export function initPortfolioEngine(
     }
 
     const top = 66 * u;
-    const bottomReserve = 52 * u;
+    const bottomReserve = 68 * u;
     const fit = (H - top - bottomReserve) / (762 - 79);
     let s: number;
     let y: number;
@@ -626,7 +1575,6 @@ export function initPortfolioEngine(
       return;
     }
 
-    // Finder Overview mode on side ticket + desc
     const stNum = String(stationIdx + 1).padStart(2, '0');
     const stTitle = getStationTitle(st);
     ticketTitle.textContent = stTitle;
@@ -634,14 +1582,17 @@ export function initPortfolioEngine(
     requestAnimationFrame(() => fitTicketTitle());
 
     const r1 = 'ANASTASIA PORTFOLIO';
-    const r2 = `${t.stationPrefix} ${stNum} // FINDER`;
+    const r2 = `STATION ${stNum}`;
     const r3 = `${filtered.length} ${t.finderWorksWord}`;
     [r1, r2, r3].forEach((txt, r) => {
       if (ticketRows[r]) ticketRows[r].textContent = txt;
     });
 
-    descKey.textContent =
-      selectedTagKey === 'ALL' ? `// ${t.finderAllTag}` : getSelectedTagLabel(st.id);
+    descKey.textContent = searchQuery
+      ? `// “${searchQuery}”`
+      : selectedTagKey === 'ALL'
+        ? `// ${t.finderAllTag}`
+        : getSelectedTagLabel(st.id);
     descTxt.textContent = `— ${getStationSubtitle(st)}`;
     descNum.textContent =
       String(stationIdx + 1).padStart(2, '0') + ' / ' + String(stations.length).padStart(2, '0');
@@ -672,6 +1623,33 @@ export function initPortfolioEngine(
     return box;
   }
 
+  function bindGlassCardInteraction(card: HTMLElement) {
+    card.addEventListener('pointermove', (e) => {
+      if (RM) return;
+      const rect = card.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const nx = (px / rect.width) * 2 - 1;
+      const ny = (py / rect.height) * 2 - 1;
+      const maxDeg = 3.6;
+      const rotX = (-ny * maxDeg).toFixed(2);
+      const rotY = (nx * maxDeg).toFixed(2);
+
+      card.style.setProperty('--mx', `${px.toFixed(1)}px`);
+      card.style.setProperty('--my', `${py.toFixed(1)}px`);
+      card.style.setProperty('--spot-o', '1');
+      card.style.transition = 'box-shadow 0.2s ease';
+      card.style.transform = `perspective(720px) rotateX(${rotX}deg) rotateY(${rotY}deg) translateZ(4px)`;
+    });
+
+    card.addEventListener('pointerleave', () => {
+      card.style.setProperty('--spot-o', '0');
+      card.style.transition = 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease';
+      card.style.transform = 'perspective(720px) rotateX(0deg) rotateY(0deg) translateZ(0px)';
+    });
+  }
+
   async function renderFinderView() {
     const token = ++finderRenderToken;
     const t = UI_COPY[lang];
@@ -682,21 +1660,26 @@ export function initPortfolioEngine(
 
     syncFinderChrome();
 
-    // 1. Sidebar Stations
+    // 1. Floating Glass Sidebar Stations with matching bottom Dock icons
     finderSideStations.innerHTML = '';
     stations.forEach((s, i) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'finder-side-item' + (i === stationIdx ? ' is-active' : '');
       const count = getStationCases(s.id).length;
-      btn.innerHTML = `<span class="lbl">${String(i + 1).padStart(2, '0')} ${escapeHtml(getStationTitle(s))}</span><span class="badge-num">${count}</span>`;
+      const iconHtml = STATION_ICONS[i % STATION_ICONS.length];
+      btn.innerHTML = `<span class="lbl"><span class="side-ico">${iconHtml}</span><span>${escapeHtml(getStationTitle(s))}</span></span><span class="badge-num">${count}</span>`;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (busy) return;
         if (i !== stationIdx) {
-          void switchToStation(i, i > stationIdx ? 'down' : 'up');
-        } else if (selectedTagKey !== 'ALL') {
+          void switchToStation(i, i > stationIdx ? 'down' : 'up', 'finder');
+        } else if (selectedTagKey !== 'ALL' || searchQuery) {
           selectedTagKey = 'ALL';
+          if (searchQuery && searchInputEl) {
+            searchQuery = '';
+            searchInputEl.value = '';
+          }
           fillSidePanel();
           void renderFinderView();
         }
@@ -704,7 +1687,7 @@ export function initPortfolioEngine(
       finderSideStations.appendChild(btn);
     });
 
-    // 2. Sidebar Tags + Top Horizontal Filter Tabs Bar (// categories)
+    // 2. Sidebar Tags with sliding glass capsule + Top Filter Pills
     const tagEntries = [
       { key: 'ALL', label: t.finderAllTag, count: stCases.length },
       ...stTags,
@@ -716,11 +1699,10 @@ export function initPortfolioEngine(
     tagEntries.forEach((entry) => {
       const active = selectedTagKey === entry.key;
 
-      // Sidebar button
       const sideBtn = document.createElement('button');
       sideBtn.type = 'button';
       sideBtn.className = 'finder-side-item' + (active ? ' is-active' : '');
-      sideBtn.innerHTML = `<span class="lbl">${escapeHtml(entry.label)}</span><span class="badge-num">${entry.count}</span>`;
+      sideBtn.innerHTML = `<span class="lbl"><span>${escapeHtml(entry.label)}</span></span><span class="badge-num">${entry.count}</span>`;
       sideBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (selectedTagKey === entry.key) return;
@@ -731,12 +1713,10 @@ export function initPortfolioEngine(
       });
       finderSideTags.appendChild(sideBtn);
 
-      // Top horizontal // category pill
       const pill = document.createElement('button');
       pill.type = 'button';
       pill.className = 'finder-tag-pill' + (active ? ' is-active' : '');
-      pill.textContent =
-        entry.key === 'ALL' ? `${entry.label} (${entry.count})` : `${entry.label} (${entry.count})`;
+      pill.textContent = `${entry.label} (${entry.count})`;
       pill.addEventListener('click', (e) => {
         e.stopPropagation();
         if (selectedTagKey === entry.key) return;
@@ -748,12 +1728,22 @@ export function initPortfolioEngine(
       finderTagsBar.appendChild(pill);
     });
 
-    // 3. Finder Thumbnail Grid (Thumbnails only -> click to zoom/open full work!)
+    requestAnimationFrame(() => {
+      prevStationPillRect = positionSidebarGlassCapsule(finderSideStations, prevStationPillRect);
+      prevTagPillRect = positionSidebarGlassCapsule(finderSideTags, prevTagPillRect);
+    });
+
+    // 3. Finder Glass Cards
     finderGrid.innerHTML = '';
     if (filtered.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'finder-empty';
-      empty.innerHTML = `<h4>${escapeHtml(t.finderEmptyTitle)}</h4><p>${escapeHtml(t.finderEmptySub)}</p>`;
+      const emptyLabel = searchQuery
+        ? lang === 'zh'
+          ? `找不到符合「${searchQuery}」的作品`
+          : `No works matching "${searchQuery}"`
+        : t.finderEmptyTitle;
+      empty.innerHTML = `<h4>${escapeHtml(emptyLabel)}</h4>`;
       finderGrid.appendChild(empty);
       return;
     }
@@ -765,9 +1755,11 @@ export function initPortfolioEngine(
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'finder-card' + (lastSelectedId === rawCase.id ? ' is-selected' : '');
+      bindGlassCardInteraction(card);
+
       card.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (!busy) void openCaseFromFinder(rawCase.id);
+        if (!busy) void openCaseFromFinder(rawCase.id, card);
       });
 
       const thumb = document.createElement('div');
@@ -782,7 +1774,7 @@ export function initPortfolioEngine(
 
       if (rawCase.imageAssetIds.length > 0) {
         kindBadge.textContent =
-          rawCase.imageAssetIds.length > 1 ? `IMG ×${rawCase.imageAssetIds.length}` : 'IMAGE';
+          rawCase.imageAssetIds.length > 1 ? `×${rawCase.imageAssetIds.length}` : 'IMG';
         const img = document.createElement('img');
         img.alt = c.title;
         img.style.opacity = '0';
@@ -798,10 +1790,10 @@ export function initPortfolioEngine(
           })
           .catch(() => {
             if (token !== finderRenderToken) return;
-            thumb.appendChild(createThumbGlyph('IMAGE', 'doc'));
+            thumb.appendChild(createThumbGlyph('IMG', 'doc'));
           });
       } else if ((rawCase.mediaType === 'youtube' || rawCase.youtubeId) && rawCase.youtubeId) {
-        kindBadge.textContent = 'YOUTUBE';
+        kindBadge.textContent = 'YT';
         const img = document.createElement('img');
         img.alt = c.title;
         img.referrerPolicy = 'no-referrer';
@@ -809,7 +1801,7 @@ export function initPortfolioEngine(
           rawCase.youtubeThumb || `https://i.ytimg.com/vi/${rawCase.youtubeId}/hqdefault.jpg`;
         thumb.appendChild(img);
       } else if (rawCase.mediaType === 'video' && (assetVideoId || driveVideoId || safeVidUrl)) {
-        kindBadge.textContent = 'VIDEO';
+        kindBadge.textContent = 'VID';
         if (driveVideoId) {
           const img = document.createElement('img');
           img.alt = c.title;
@@ -824,13 +1816,13 @@ export function initPortfolioEngine(
             vid.src = `/api/drive-video/${encodeURIComponent(driveVideoId)}#t=0.2`;
             vid.onerror = () => {
               vid.remove();
-              thumb.appendChild(createThumbGlyph('VIDEO', 'vid'));
+              thumb.appendChild(createThumbGlyph('VID', 'vid'));
             };
             thumb.insertBefore(vid, kindBadge);
           };
           thumb.appendChild(img);
         } else if (assetVideoId) {
-          const glyph = createThumbGlyph('VIDEO', 'vid');
+          const glyph = createThumbGlyph('VID', 'vid');
           thumb.appendChild(glyph);
           void loadAssetBlobUrl(assetVideoId)
             .then((loaded) => {
@@ -852,9 +1844,7 @@ export function initPortfolioEngine(
               vid.src = loaded.url;
               thumb.insertBefore(vid, kindBadge);
             })
-            .catch(() => {
-              // keep glyph
-            });
+            .catch(() => {});
         } else if (safeVidUrl) {
           const vid = document.createElement('video');
           vid.muted = true;
@@ -863,7 +1853,7 @@ export function initPortfolioEngine(
           vid.src = `${safeVidUrl}#t=0.2`;
           vid.onerror = () => {
             vid.remove();
-            thumb.appendChild(createThumbGlyph('VIDEO', 'vid'));
+            thumb.appendChild(createThumbGlyph('VID', 'vid'));
           };
           thumb.appendChild(vid);
         }
@@ -882,7 +1872,7 @@ export function initPortfolioEngine(
           .catch(() => {});
       } else if (rawCase.links.length > 0) {
         const plat = detectLinkPlatform(rawCase.links[0].url);
-        kindBadge.textContent = plat.toUpperCase().slice(0, 10);
+        kindBadge.textContent = plat.toUpperCase().slice(0, 8);
         thumb.appendChild(createThumbGlyph(plat, 'link'));
       } else {
         kindBadge.textContent = rawCase.mediaType.toUpperCase();
@@ -904,7 +1894,6 @@ export function initPortfolioEngine(
     const token = ++activeRenderToken;
     stopCurrentScreenMedia();
     galleryIdx = 0;
-    const t = UI_COPY[lang];
 
     const createAutoplayVideo = () => {
       const vid = document.createElement('video');
@@ -922,16 +1911,10 @@ export function initPortfolioEngine(
       return vid;
     };
 
-    // 1A. Uploaded Video Asset (asset://<id>)
     const assetVideoId = extractAssetVideoId(c.videoUrl);
     if (c.mediaType === 'video' && assetVideoId) {
       const wrap = document.createElement('div');
       wrap.className = 'screen-gallery';
-
-      const loader = document.createElement('div');
-      loader.className = 'screen-img-loading';
-      loader.textContent = lang === 'zh' ? '載入作品影片中...' : 'Loading video...';
-      wrap.appendChild(loader);
 
       const vid = createAutoplayVideo();
       vid.style.opacity = '0';
@@ -944,7 +1927,6 @@ export function initPortfolioEngine(
         .then((loaded) => {
           if (token !== activeRenderToken) return;
           const reveal = () => {
-            loader.style.display = 'none';
             vid.style.opacity = '1';
             vid.play().catch(() => {});
           };
@@ -953,25 +1935,15 @@ export function initPortfolioEngine(
           vid.src = loaded.url;
           vid.play().catch(() => {});
         })
-        .catch(() => {
-          if (token !== activeRenderToken) return;
-          loader.textContent = lang === 'zh' ? '影片載入失敗' : 'Unable to load video';
-        });
+        .catch(() => {});
 
       return wrap;
     }
 
-    // 1B. Google Drive Video Link -> Stream via /api/drive-video/:id in native <video> (autoplay + object-fit: contain),
-    // falling back seamlessly to Drive /preview iframe if file is private/unshared.
     const driveVideoId = extractGoogleDriveId(c.videoUrl);
     if (c.mediaType === 'video' && driveVideoId) {
       const wrap = document.createElement('div');
       wrap.className = 'screen-gallery';
-
-      const loader = document.createElement('div');
-      loader.className = 'screen-img-loading';
-      loader.textContent = lang === 'zh' ? '載入作品影片中...' : 'Loading video...';
-      wrap.appendChild(loader);
 
       const vid = createAutoplayVideo();
       vid.style.opacity = '0';
@@ -979,7 +1951,6 @@ export function initPortfolioEngine(
 
       const reveal = () => {
         if (token !== activeRenderToken) return;
-        loader.style.display = 'none';
         vid.style.opacity = '1';
         vid.play().catch(() => {});
       };
@@ -1010,7 +1981,6 @@ export function initPortfolioEngine(
       return wrap;
     }
 
-    // 1C. Direct MP4 / WebM URL
     const safeVideoUrl = sanitizeHttpUrl(c.videoUrl);
     if (c.mediaType === 'video' && safeVideoUrl) {
       const wrap = document.createElement('div');
@@ -1026,17 +1996,7 @@ export function initPortfolioEngine(
         const errBox = document.createElement('div');
         errBox.className = 'screen-vid-error';
         errBox.innerHTML = `
-          <div class="screen-vid-error-title">${escapeHtml(
-            lang === 'zh' ? '此連結無法直接自動播放影片' : 'Unable to autoplay this link directly'
-          )}</div>
-          <div class="screen-vid-error-sub">${escapeHtml(
-            lang === 'zh'
-              ? '此網址並非純 MP4 直連檔案，請點擊下方按鈕開啟原連結。'
-              : 'This URL is not a direct MP4 stream. Open it in a new tab below.'
-          )}</div>
-          <a href="${escapeHtml(safeVideoUrl)}" target="_blank" rel="noopener noreferrer" class="screen-vid-error-btn">
-            ${escapeHtml(lang === 'zh' ? '前往影片連結 ↗' : 'Open Video Link ↗')}
-          </a>
+          <a href="${escapeHtml(safeVideoUrl)}" target="_blank" rel="noopener noreferrer" class="screen-vid-error-btn">↗</a>
         `;
         errBox.querySelector('a')?.addEventListener('click', (e) => e.stopPropagation());
         wrap.appendChild(errBox);
@@ -1049,7 +2009,6 @@ export function initPortfolioEngine(
       return wrap;
     }
 
-    // 2. YouTube Embed
     if ((c.mediaType === 'youtube' || c.youtubeId) && c.youtubeId) {
       const wrap = document.createElement('div');
       wrap.className = 'screen-yt-wrap';
@@ -1075,15 +2034,9 @@ export function initPortfolioEngine(
       return wrap;
     }
 
-    // 3. Multi-Image Gallery (PNG/JPG)
     if (c.imageAssetIds.length > 0) {
       const wrap = document.createElement('div');
       wrap.className = 'screen-gallery';
-
-      const loader = document.createElement('div');
-      loader.className = 'screen-img-loading';
-      loader.textContent = lang === 'zh' ? '載入作品圖片中...' : 'Loading image...';
-      wrap.appendChild(loader);
 
       const img = document.createElement('img');
       img.className = 'screen-cover-img';
@@ -1097,13 +2050,11 @@ export function initPortfolioEngine(
       const loadSlide = async (sIdx: number) => {
         galleryIdx = (sIdx + c.imageAssetIds.length) % c.imageAssetIds.length;
         const assetId = c.imageAssetIds[galleryIdx];
-        loader.style.display = 'flex';
         img.style.opacity = '0';
         try {
           const loaded = await loadAssetBlobUrl(assetId);
           if (token !== activeRenderToken) return;
           img.onload = () => {
-            loader.style.display = 'none';
             img.style.opacity = '1';
           };
           img.src = loaded.url;
@@ -1111,8 +2062,7 @@ export function initPortfolioEngine(
             counterEl.textContent = `${galleryIdx + 1} / ${c.imageAssetIds.length}`;
           }
         } catch {
-          if (token !== activeRenderToken) return;
-          loader.textContent = lang === 'zh' ? '圖片載入失敗' : 'Unable to load image';
+          // ignore
         }
       };
 
@@ -1150,7 +2100,6 @@ export function initPortfolioEngine(
       return wrap;
     }
 
-    // 4. Document (PDF/DOCX/XLSX) & Cloud Link Showcase inside Laptop Screen
     const docWrap = document.createElement('div');
     docWrap.className = 'screen-doc-board';
 
@@ -1173,11 +2122,11 @@ export function initPortfolioEngine(
         row.innerHTML = `<span class="ext">${escapeHtml(ext)}</span><span class="fname">${escapeHtml(meta.name)}</span><span class="fsize">${escapeHtml(formatFileSize(meta.size))}</span>`;
         const actBtn = document.createElement('button');
         actBtn.type = 'button';
-        actBtn.textContent = ext === 'PDF' ? t.previewOrDownload : t.downloadFile;
+        actBtn.textContent = ext === 'PDF' ? '◉' : '↓';
         actBtn.addEventListener('click', async (e) => {
           e.stopPropagation();
           if (ext === 'PDF') {
-            callbacks.onOpenDetail?.(c);
+            void openLightbox();
             return;
           }
           const loaded = await loadAssetBlobUrl(c.fileAssetIds[idxF]);
@@ -1200,7 +2149,7 @@ export function initPortfolioEngine(
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       a.addEventListener('click', (e) => e.stopPropagation());
-      a.innerHTML = `<span class="ext">LINK</span><span class="fname">${escapeHtml(lnk.label)}</span><span class="fsize">↗</span>`;
+      a.innerHTML = `<span class="ext">↗</span><span class="fname">${escapeHtml(lnk.label)}</span>`;
       list.appendChild(a);
     });
 
@@ -1208,6 +2157,235 @@ export function initPortfolioEngine(
     screenStage.appendChild(docWrap);
     return docWrap;
   }
+
+  // Recent.design FLIP Fullscreen Lightbox Helpers
+  async function populateLightbox(rawCase: PortfolioCase, syncScreenToo = true) {
+    const token = ++lightboxRenderToken;
+    const c = resolveLocalizedCase(rawCase);
+    const filtered = getFilteredCases();
+
+    lbTitle.textContent = c.title;
+    lbTicketRows.innerHTML = [c.row1, c.row2, c.row3]
+      .filter(Boolean)
+      .map((r) => `<div class="ana-lb-ticket-row"><span>${escapeHtml(r)}</span></div>`)
+      .join('');
+    lbKicker.textContent = c.keyLabel || '';
+    lbDesc.textContent = c.description || '';
+    lbCounter.textContent = `${String(idx + 1).padStart(2, '0')} / ${String(filtered.length).padStart(2, '0')}`;
+
+    lbLinks.innerHTML = '';
+    if (rawCase.fileAssetIds.length > 0) {
+      const metas = await Promise.all(rawCase.fileAssetIds.map((id) => getAssetMeta(id)));
+      if (token !== lightboxRenderToken) return;
+      metas.forEach((meta, idxF) => {
+        if (!meta) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ana-lb-link-btn';
+        btn.innerHTML = `<span>${escapeHtml(meta.name)}</span><span>↓</span>`;
+        btn.addEventListener('click', async () => {
+          const loaded = await loadAssetBlobUrl(rawCase.fileAssetIds[idxF]);
+          const a = document.createElement('a');
+          a.href = loaded.url;
+          a.download = meta.name;
+          a.click();
+        });
+        lbLinks.appendChild(btn);
+      });
+    }
+    rawCase.links.forEach((lnk) => {
+      const safe = sanitizeHttpUrl(lnk.url);
+      if (!safe) return;
+      const a = document.createElement('a');
+      a.className = 'ana-lb-link-btn';
+      a.href = safe;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.innerHTML = `<span>${escapeHtml(lnk.label)}</span><span>↗</span>`;
+      lbLinks.appendChild(a);
+    });
+
+    lbMediaBox.innerHTML = '';
+    lightboxGalleryIdx = galleryIdx;
+
+    const assetVideoId = extractAssetVideoId(rawCase.videoUrl);
+    const driveVideoId = extractGoogleDriveId(rawCase.videoUrl);
+    const safeVideoUrl = sanitizeHttpUrl(rawCase.videoUrl);
+
+    if (rawCase.mediaType === 'video' && (assetVideoId || driveVideoId || safeVideoUrl)) {
+      const vid = document.createElement('video');
+      vid.controls = true;
+      vid.autoplay = true;
+      vid.loop = true;
+      vid.playsInline = true;
+      lbMediaBox.appendChild(vid);
+      if (assetVideoId) {
+        loadAssetBlobUrl(assetVideoId)
+          .then((loaded) => {
+            if (token !== lightboxRenderToken) return;
+            vid.src = loaded.url;
+            vid.play().catch(() => {});
+          })
+          .catch(() => {});
+      } else if (driveVideoId) {
+        vid.onerror = () => {
+          if (token !== lightboxRenderToken) return;
+          lbMediaBox.innerHTML = `<iframe src="https://drive.google.com/file/d/${driveVideoId}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+        };
+        vid.src = `/api/drive-video/${encodeURIComponent(driveVideoId)}`;
+        vid.play().catch(() => {});
+      } else if (safeVideoUrl) {
+        vid.src = safeVideoUrl;
+        vid.play().catch(() => {});
+      }
+    } else if ((rawCase.mediaType === 'youtube' || rawCase.youtubeId) && rawCase.youtubeId) {
+      lbMediaBox.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${rawCase.youtubeId}?autoplay=1&rel=0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+    } else if (rawCase.imageAssetIds.length > 0) {
+      const img = document.createElement('img');
+      img.alt = c.title;
+      lbMediaBox.appendChild(img);
+
+      let counterSpan: HTMLSpanElement | null = null;
+      const loadLbSlide = async (sIdx: number) => {
+        lightboxGalleryIdx = (sIdx + rawCase.imageAssetIds.length) % rawCase.imageAssetIds.length;
+        try {
+          const loaded = await loadAssetBlobUrl(rawCase.imageAssetIds[lightboxGalleryIdx]);
+          if (token !== lightboxRenderToken) return;
+          img.src = loaded.url;
+          if (counterSpan) {
+            counterSpan.textContent = `${lightboxGalleryIdx + 1} / ${rawCase.imageAssetIds.length}`;
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      if (rawCase.imageAssetIds.length > 1) {
+        const bar = document.createElement('div');
+        bar.className = 'ana-lb-gallery-bar';
+        const pBtn = document.createElement('button');
+        pBtn.type = 'button';
+        pBtn.textContent = '‹';
+        pBtn.onclick = () => void loadLbSlide(lightboxGalleryIdx - 1);
+        counterSpan = document.createElement('span');
+        counterSpan.textContent = `${lightboxGalleryIdx + 1} / ${rawCase.imageAssetIds.length}`;
+        const nBtn = document.createElement('button');
+        nBtn.type = 'button';
+        nBtn.textContent = '›';
+        nBtn.onclick = () => void loadLbSlide(lightboxGalleryIdx + 1);
+        bar.append(pBtn, counterSpan, nBtn);
+        lbMediaBox.appendChild(bar);
+      }
+      await loadLbSlide(lightboxGalleryIdx);
+    } else {
+      lbMediaBox.innerHTML = `<div style="color:#fff;font-size:18px;font-weight:700;">${escapeHtml(c.title)}</div>`;
+    }
+
+    if (syncScreenToo) {
+      syncFinderChrome();
+      fillSidePanel();
+      void renderCaseMedia(rawCase);
+    }
+  }
+
+  async function openLightbox() {
+    if (lightboxOpen || mode !== 'case' || screenView !== 'detail') return;
+    const filtered = getFilteredCases();
+    const current = filtered[idx];
+    if (!current) return;
+
+    const originRect = (
+      screenStage.querySelector('img, video, iframe, .screen-doc-board') || screenStage
+    ).getBoundingClientRect();
+
+    lightboxOpen = true;
+    modalOpen = true;
+    await populateLightbox(current, false);
+    lightboxEl!.classList.add('is-open');
+
+    if (!RM && originRect.width > 0 && originRect.height > 0) {
+      requestAnimationFrame(() => {
+        const targetRect = lbPanel.getBoundingClientRect();
+        if (targetRect.width > 0 && targetRect.height > 0) {
+          const dx = originRect.left + originRect.width / 2 - (targetRect.left + targetRect.width / 2);
+          const dy = originRect.top + originRect.height / 2 - (targetRect.top + targetRect.height / 2);
+          const sx = Math.max(0.24, originRect.width / targetRect.width);
+          const sy = Math.max(0.24, originRect.height / targetRect.height);
+
+          lbPanel.getAnimations().forEach((a) => a.cancel());
+          lbPanel.animate(
+            [
+              {
+                opacity: 0.4,
+                transform: `translate(${dx}px, ${dy}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`,
+              },
+              { opacity: 1, transform: 'translate(0px, 0px) scale(1, 1)' },
+            ],
+            { duration: 420, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'forwards' }
+          );
+        }
+      });
+    }
+  }
+
+  function closeLightbox() {
+    if (!lightboxOpen) return;
+    const targetRect = (
+      screenStage.querySelector('img, video, iframe, .screen-doc-board') || screenStage
+    ).getBoundingClientRect();
+    const currentRect = lbPanel.getBoundingClientRect();
+
+    if (!RM && targetRect.width > 0 && currentRect.width > 0) {
+      const dx = targetRect.left + targetRect.width / 2 - (currentRect.left + currentRect.width / 2);
+      const dy = targetRect.top + targetRect.height / 2 - (currentRect.top + currentRect.height / 2);
+      const sx = Math.max(0.22, targetRect.width / currentRect.width);
+      const sy = Math.max(0.22, targetRect.height / currentRect.height);
+
+      lbPanel.getAnimations().forEach((a) => a.cancel());
+      lbPanel.animate(
+        [
+          { opacity: 1, transform: 'translate(0px, 0px) scale(1, 1)' },
+          {
+            opacity: 0,
+            transform: `translate(${dx}px, ${dy}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`,
+          },
+        ],
+        { duration: 340, easing: 'cubic-bezier(0.32, 0, 0.67, 0)', fill: 'forwards' }
+      );
+    }
+
+    lightboxEl!.classList.remove('is-open');
+    setTimeout(() => {
+      lbMediaBox.innerHTML = '';
+      lightboxOpen = false;
+      modalOpen = false;
+    }, d(340));
+  }
+
+  function navigateLightbox(delta: number) {
+    const st = getActiveStation();
+    const filtered = getFilteredCases(st.id);
+    if (filtered.length <= 1) return;
+    idx = (idx + delta + filtered.length) % filtered.length;
+    lastViewedCaseIdByStation.set(st.id, filtered[idx].id);
+    void populateLightbox(filtered[idx], true);
+  }
+
+  lbCloseBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeLightbox();
+  });
+  lightboxEl.addEventListener('click', (e) => {
+    if (e.target === lightboxEl) closeLightbox();
+  });
+  lbPrevBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    navigateLightbox(-1);
+  });
+  lbNextBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    navigateLightbox(1);
+  });
 
   function caseIn(first: boolean) {
     fillSidePanel();
@@ -1365,7 +2543,7 @@ export function initPortfolioEngine(
       screenView = 'finder';
       idx = 0;
     } else {
-      screenView = targetView || (st.defaultView === 'finder' ? 'finder' : 'detail');
+      screenView = targetView || 'finder';
       idx = Math.max(0, Math.min(targetIdx, filtered.length - 1));
       if (screenView === 'detail' && filtered[idx]) {
         lastViewedCaseIdByStation.set(st.id, filtered[idx].id);
@@ -1386,7 +2564,7 @@ export function initPortfolioEngine(
       });
     }
 
-    renderStationDock();
+    renderBottomDock();
     syncFinderChrome();
 
     if (screenView === 'finder') {
@@ -1428,7 +2606,7 @@ export function initPortfolioEngine(
 
   async function toCase(
     targetStationIdx = 0,
-    targetView?: 'finder' | 'detail',
+    targetView: 'finder' | 'detail' = 'finder',
     targetIdx = 0,
     targetTagKey = 'ALL'
   ) {
@@ -1442,14 +2620,12 @@ export function initPortfolioEngine(
     heroOut();
     await wait(d(260));
 
-    // Preview side panel before laptop glide finishes
     const st = getActiveStation();
     const filtered = getFilteredCases(st.id);
-    screenView =
-      filtered.length === 0 ? 'finder' : targetView || (st.defaultView === 'finder' ? 'finder' : 'detail');
+    screenView = filtered.length === 0 ? 'finder' : targetView;
     idx = Math.max(0, Math.min(targetIdx, Math.max(0, filtered.length - 1)));
     fillSidePanel();
-    renderStationDock();
+    renderBottomDock();
 
     if (RM) {
       frame.classList.remove('glide');
@@ -1522,7 +2698,7 @@ export function initPortfolioEngine(
   async function switchToStation(
     targetStationIdx: number,
     dir: 'down' | 'up',
-    overrideView?: 'finder' | 'detail',
+    overrideView: 'finder' | 'detail' = 'finder',
     overrideCaseId?: string,
     overrideTagKey = 'ALL'
   ) {
@@ -1569,13 +2745,13 @@ export function initPortfolioEngine(
     if (filtered.length === 0) {
       screenView = 'finder';
     } else {
-      screenView = overrideView || (st.defaultView === 'finder' ? 'finder' : 'detail');
+      screenView = overrideView;
       if (screenView === 'detail' && filtered[idx]) {
         lastViewedCaseIdByStation.set(st.id, filtered[idx].id);
       }
     }
 
-    renderStationDock();
+    renderBottomDock();
     syncFinderChrome();
 
     if (!RM) {
@@ -1687,7 +2863,7 @@ export function initPortfolioEngine(
     document.body.classList.remove('busy');
   }
 
-  async function openCaseFromFinder(caseId: string) {
+  async function openCaseFromFinder(caseId: string, originCard?: HTMLElement) {
     if (busy || mode !== 'case') return;
     const st = getActiveStation();
     const filtered = getFilteredCases(st.id);
@@ -1698,6 +2874,19 @@ export function initPortfolioEngine(
     document.body.classList.add('busy');
     idx = targetIdx;
     lastViewedCaseIdByStation.set(st.id, filtered[idx].id);
+
+    let originOffset = { dx: 0, dy: 0, sx: 0.35 };
+    if (originCard && screenEl) {
+      const cRect = originCard.getBoundingClientRect();
+      const sRect = screenEl.getBoundingClientRect();
+      if (cRect.width > 0 && sRect.width > 0) {
+        originOffset = {
+          dx: cRect.left + cRect.width / 2 - (sRect.left + sRect.width / 2),
+          dy: cRect.top + cRect.height / 2 - (sRect.top + sRect.height / 2),
+          sx: Math.max(0.2, cRect.width / sRect.width),
+        };
+      }
+    }
 
     caseOut();
     runAnim(
@@ -1729,17 +2918,20 @@ export function initPortfolioEngine(
       runAnim(
         mediaEl,
         [
-          { opacity: 0, transform: 'scale(0.88)' },
-          { opacity: 1, transform: 'scale(1)' },
+          {
+            opacity: 0.2,
+            transform: `translate(${originOffset.dx}px, ${originOffset.dy}px) scale(${originOffset.sx})`,
+          },
+          { opacity: 1, transform: 'translate(0px, 0px) scale(1)' },
         ],
-        { duration: d(420), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
+        { duration: d(440), easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'forwards' }
       );
     }
 
     caseIn(false);
     if (window.innerWidth <= 820) place('case');
 
-    await wait(d(440));
+    await wait(d(460));
     busy = false;
     document.body.classList.remove('busy');
   }
@@ -1802,6 +2994,7 @@ export function initPortfolioEngine(
 
   async function toHero(targetGaze = 0) {
     if (busy || mode !== 'case') return;
+    if (lightboxOpen) closeLightbox();
     busy = true;
     document.body.classList.add('busy');
 
@@ -1818,6 +3011,7 @@ export function initPortfolioEngine(
 
     mode = 'hero';
     document.body.classList.remove('is-case');
+    renderBottomDock();
 
     frame.style.setProperty('--glide', '.9s');
     if (!RM) frame.classList.add('glide');
@@ -1899,7 +3093,7 @@ export function initPortfolioEngine(
 
   function goNextCase() {
     if (mode === 'hero') {
-      void toCase(0);
+      void toCase(0, 'finder');
       return;
     }
     const filtered = getFilteredCases();
@@ -1918,7 +3112,7 @@ export function initPortfolioEngine(
     if (mode !== 'case') return;
     const filtered = getFilteredCases();
     if (screenView === 'finder') {
-      if (stationIdx > 0) void switchToStation(stationIdx - 1, 'up');
+      if (stationIdx > 0) void switchToStation(stationIdx - 1, 'up', 'finder');
       else void toHero(GIRL_GAZE_FRAMES.length - 1);
       return;
     }
@@ -1935,18 +3129,18 @@ export function initPortfolioEngine(
 
   function scrollDownComputer() {
     if (mode === 'hero') {
-      void toCase(0);
+      void toCase(0, 'finder');
       return;
     }
     if (stationIdx < stations.length - 1) {
-      void switchToStation(stationIdx + 1, 'down');
+      void switchToStation(stationIdx + 1, 'down', 'finder');
     }
   }
 
   function scrollUpComputer() {
     if (mode !== 'case') return;
     if (stationIdx > 0) {
-      void switchToStation(stationIdx - 1, 'up');
+      void switchToStation(stationIdx - 1, 'up', 'finder');
     } else {
       void toHero(GIRL_GAZE_FRAMES.length - 1);
     }
@@ -1976,7 +3170,7 @@ export function initPortfolioEngine(
       }
       if (now >= diveReadyAt && deltaY >= 14) {
         wheelLock = now + 900;
-        void toCase(0);
+        void toCase(0, 'finder');
       }
       return;
     }
@@ -2007,17 +3201,6 @@ export function initPortfolioEngine(
 
     requestAnimationFrame(() => {
       preEls.forEach((el) => el.classList.remove('pre'));
-
-      tags.forEach((el, i) => {
-        const a = el.animate(
-          [
-            { opacity: 0, transform: 'translateY(-40px) rotate(-4deg)' },
-            { opacity: 1, transform: 'none' },
-          ],
-          { duration: 700, delay: 120 + i * 80, easing: 'cubic-bezier(.3,1.5,.5,1)', fill: 'both' }
-        );
-        a.onfinish = () => a.cancel();
-      });
 
       [wm, mWm].forEach((el) => {
         const a = el.animate(
@@ -2067,8 +3250,7 @@ export function initPortfolioEngine(
     });
   }
 
-  // Event wiring
-  tag1.addEventListener('click', () => {
+  tag1?.addEventListener('click', () => {
     if (mode === 'hero') {
       setGaze(0);
       heroScrollPos = 0;
@@ -2076,28 +3258,33 @@ export function initPortfolioEngine(
       void toHero(0);
     }
   });
-  tag2.addEventListener('click', () => {
+  tag2?.addEventListener('click', () => {
     if (mode === 'hero') void toCase(0, 'finder');
     else void enterFinder(true);
   });
-  tag3.addEventListener('click', () => callbacks.onToggleLanguage?.());
-  tag4.addEventListener('click', (e) => e.preventDefault());
-  logo.addEventListener('click', () => void toHero(0));
-  prevBtn.addEventListener('click', () => goPrevCase());
-  nextBtn.addEventListener('click', () => goNextCase());
+  tag3?.addEventListener('click', () => callbacks.onToggleLanguage?.());
+  tag4?.addEventListener('click', (e) => e.preventDefault());
+  logo?.addEventListener('click', () => void toHero(0));
+  prevBtn?.addEventListener('click', () => goPrevCase());
+  nextBtn?.addEventListener('click', () => goNextCase());
 
   finderBackBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (busy || mode !== 'case') return;
     if (screenView === 'detail') {
       void enterFinder(true);
+    } else if (searchQuery && searchInputEl) {
+      searchQuery = '';
+      searchInputEl.value = '';
+      fillSidePanel();
+      void renderFinderView();
     } else if (selectedTagKey !== 'ALL') {
       selectedTagKey = 'ALL';
       idx = 0;
       fillSidePanel();
       void renderFinderView();
     } else if (stationIdx > 0) {
-      void switchToStation(stationIdx - 1, 'up');
+      void switchToStation(stationIdx - 1, 'up', 'finder');
     }
   });
 
@@ -2128,39 +3315,70 @@ export function initPortfolioEngine(
     }
   });
 
+  // Clicking the expand button [ ] opens the Recent.design FLIP fullscreen Lightbox
   screenExpandBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (mode === 'case' && screenView === 'detail' && !busy) {
-      const filtered = getFilteredCases();
-      if (filtered[idx]) callbacks.onOpenDetail?.(filtered[idx]);
+      void openLightbox();
     }
   });
 
-  screenHit.addEventListener('click', () => goNextCase());
-  screenHit.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
+  screenHit.addEventListener('click', () => {
+    if (mode === 'case' && screenView === 'detail' && !busy) {
+      void openLightbox();
+    } else {
       goNextCase();
     }
   });
+  screenHit.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (mode === 'case' && screenView === 'detail' && !busy) {
+        void openLightbox();
+      } else {
+        goNextCase();
+      }
+    }
+  });
+
+  function isPointerInsideComputerScreen(clientX: number, clientY: number, target: HTMLElement | null): boolean {
+    if (target?.closest('.screen')) return true;
+    if (!screenEl) return false;
+    const rect = screenEl.getBoundingClientRect();
+    return (
+      rect.width > 0 &&
+      clientX >= rect.left &&
+      clientX <= rect.right &&
+      clientY >= rect.top &&
+      clientY <= rect.bottom
+    );
+  }
 
   let wheelLock = 0;
   window.addEventListener(
     'wheel',
     (e) => {
-      if (modalOpen) return;
+      if (modalOpen || lightboxOpen) return;
 
-      // Allow scrolling inside .finder-grid or .finder-sidebar when overflowing
-      if (mode === 'case' && screenView === 'finder') {
-        const target = e.target as HTMLElement | null;
-        const gridEl = target?.closest('.finder-grid') as HTMLElement | null;
-        if (gridEl && gridEl.scrollHeight > gridEl.clientHeight + 2) {
-          const atTop = gridEl.scrollTop <= 1;
-          const atBottom = gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 2;
-          if ((e.deltaY < 0 && !atTop) || (e.deltaY > 0 && !atBottom)) {
-            return; // native scroll inside Finder grid
+      const target = e.target as HTMLElement | null;
+
+      // When cursor is inside the computer monitor screen in case mode,
+      // scroll the Finder portfolio grid (or sidebar) ONLY—never switch to another computer!
+      if (mode === 'case' && isPointerInsideComputerScreen(e.clientX, e.clientY, target)) {
+        if (screenView === 'finder') {
+          const sideEl = target?.closest('.finder-sidebar') as HTMLElement | null;
+          if (sideEl && sideEl.scrollHeight > sideEl.clientHeight + 2) {
+            return;
+          }
+          if (finderGrid) {
+            if (!target?.closest('.finder-grid') && finderGrid.scrollHeight > finderGrid.clientHeight + 2) {
+              finderGrid.scrollTop += e.deltaY;
+            }
+            return;
           }
         }
+        e.preventDefault();
+        return;
       }
 
       e.preventDefault();
@@ -2182,16 +3400,19 @@ export function initPortfolioEngine(
   let tx = 0;
   let ty = 0;
   let tActive = false;
+  let touchStartedInsideScreen = false;
   let touchStartGaze = 0;
   let touchStartHeroScroll = 0;
 
   window.addEventListener(
     'touchstart',
     (e) => {
-      if (modalOpen || e.touches.length !== 1) return;
+      if (modalOpen || lightboxOpen || e.touches.length !== 1) return;
       tx = e.touches[0].clientX;
       ty = e.touches[0].clientY;
       tActive = true;
+      touchStartedInsideScreen =
+        mode === 'case' && isPointerInsideComputerScreen(tx, ty, e.target as HTMLElement | null);
       touchStartGaze = gazeIdx;
       touchStartHeroScroll = heroScrollPos;
     },
@@ -2201,13 +3422,9 @@ export function initPortfolioEngine(
   window.addEventListener(
     'touchmove',
     (e) => {
-      if (modalOpen) return;
-      if (mode === 'case' && screenView === 'finder') {
-        const target = e.target as HTMLElement | null;
-        const gridEl = target?.closest('.finder-grid') as HTMLElement | null;
-        if (gridEl && gridEl.scrollHeight > gridEl.clientHeight + 2) {
-          return;
-        }
+      if (modalOpen || lightboxOpen) return;
+      if (mode === 'case' && touchStartedInsideScreen) {
+        return;
       }
       e.preventDefault();
       if (!tActive || busy || mode !== 'hero' || e.touches.length !== 1) return;
@@ -2228,7 +3445,7 @@ export function initPortfolioEngine(
   window.addEventListener(
     'touchend',
     (e) => {
-      if (modalOpen || !tActive || busy) return;
+      if (modalOpen || lightboxOpen || !tActive || busy) return;
       tActive = false;
       const t = e.changedTouches[0];
       const dx = t.clientX - tx;
@@ -2239,7 +3456,14 @@ export function initPortfolioEngine(
           dy <= -45 &&
           Math.abs(dy) >= Math.abs(dx)
         ) {
-          void toCase(0);
+          void toCase(0, 'finder');
+        }
+        return;
+      }
+      if (touchStartedInsideScreen) {
+        if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx < 0) goNextCase();
+          else goPrevCase();
         }
         return;
       }
@@ -2255,13 +3479,27 @@ export function initPortfolioEngine(
   );
 
   window.addEventListener('keydown', (e) => {
-    if (e.shiftKey && (e.key === 'S' || e.key === 's')) {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+    const activeTag = (e.target as HTMLElement | null)?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
+    if (lightboxOpen) {
+      if (e.key === 'Escape') {
         e.preventDefault();
-        callbacks.onOpenAdmin?.();
-        return;
+        closeLightbox();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        navigateLightbox(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        navigateLightbox(-1);
       }
+      return;
+    }
+
+    if (e.shiftKey && (e.key === 'S' || e.key === 's')) {
+      e.preventDefault();
+      callbacks.onOpenAdmin?.();
+      return;
     }
     if (modalOpen || busy) return;
     const k = e.key;
@@ -2274,7 +3512,7 @@ export function initPortfolioEngine(
           heroScrollPos = next * GAZE_STEP_PX;
           if (next === GIRL_GAZE_FRAMES.length - 1) diveReadyAt = performance.now() + 350;
         } else {
-          void toCase(0);
+          void toCase(0, 'finder');
         }
       } else if (k === 'ArrowUp' || k === 'PageUp') {
         e.preventDefault();
@@ -2351,7 +3589,7 @@ export function initPortfolioEngine(
       if (mode === 'case' && !busy) {
         const filtered = getFilteredCases();
         if (idx >= filtered.length) idx = Math.max(0, filtered.length - 1);
-        renderStationDock();
+        renderBottomDock();
         syncFinderChrome();
         fillSidePanel();
         getDescChildren().forEach((el) => {
@@ -2370,7 +3608,7 @@ export function initPortfolioEngine(
     setStations(items: ComputerStation[]) {
       stations = items.length > 0 ? items : [...DEFAULT_STATIONS];
       if (stationIdx >= stations.length) stationIdx = Math.max(0, stations.length - 1);
-      renderStationDock();
+      renderBottomDock();
       if (mode === 'case' && !busy) {
         syncFinderChrome();
         fillSidePanel();
@@ -2387,7 +3625,7 @@ export function initPortfolioEngine(
     async jumpToCase(caseId: string) {
       const foundCase = cases.find((c) => c.id === caseId);
       if (!foundCase) {
-        await toCase(0);
+        await toCase(0, 'finder');
         return;
       }
       const stId = foundCase.stationId || 'station_1';
@@ -2420,12 +3658,12 @@ export function initPortfolioEngine(
       let targetStIdx = stations.findIndex((s) => s.id === stationId);
       if (targetStIdx < 0) targetStIdx = 0;
       if (mode === 'hero') {
-        await toCase(targetStIdx);
+        await toCase(targetStIdx, 'finder');
       } else if (targetStIdx !== stationIdx) {
-        await switchToStation(targetStIdx, targetStIdx > stationIdx ? 'down' : 'up');
+        await switchToStation(targetStIdx, targetStIdx > stationIdx ? 'down' : 'up', 'finder');
       }
     },
     toHero: () => toHero(0),
-    toCase: () => toCase(0),
+    toCase: () => toCase(0, 'finder'),
   };
 }

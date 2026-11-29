@@ -4,7 +4,8 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
-  FileText,
+  Eye,
+  EyeOff,
   Play,
   X,
 } from 'lucide-react';
@@ -27,20 +28,22 @@ interface PostDetailModalProps {
   onClose: () => void;
 }
 
-function getScreenTransform(panelEl: HTMLElement | null) {
-  const screenEl = document.querySelector<HTMLElement>('.screen');
-  if (!panelEl || !screenEl) {
+function getOriginTransform(panelEl: HTMLElement | null) {
+  const originEl =
+    document.querySelector<HTMLElement>('.finder-card.is-origin-active') ||
+    document.querySelector<HTMLElement>('.screen');
+  if (!panelEl || !originEl) {
     return { dx: 0, dy: 0, sx: 0.65, sy: 0.65 };
   }
   const panelRect = panelEl.getBoundingClientRect();
-  const screenRect = screenEl.getBoundingClientRect();
-  if (panelRect.width === 0 || panelRect.height === 0 || screenRect.width === 0) {
+  const originRect = originEl.getBoundingClientRect();
+  if (panelRect.width === 0 || panelRect.height === 0 || originRect.width === 0) {
     return { dx: 0, dy: 0, sx: 0.65, sy: 0.65 };
   }
-  const dx = screenRect.left + screenRect.width / 2 - (panelRect.left + panelRect.width / 2);
-  const dy = screenRect.top + screenRect.height / 2 - (panelRect.top + panelRect.height / 2);
-  const sx = Math.max(0.18, screenRect.width / panelRect.width);
-  const sy = Math.max(0.18, screenRect.height / panelRect.height);
+  const dx = originRect.left + originRect.width / 2 - (panelRect.left + panelRect.width / 2);
+  const dy = originRect.top + originRect.height / 2 - (panelRect.top + panelRect.height / 2);
+  const sx = Math.max(0.14, originRect.width / panelRect.width);
+  const sy = Math.max(0.14, originRect.height / panelRect.height);
   return { dx, dy, sx, sy };
 }
 
@@ -67,12 +70,13 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
     const backdrop = backdropRef.current;
 
     if (prefersReduced || !panel || !backdrop) {
+      document.querySelector('.finder-card.is-origin-active')?.classList.remove('is-origin-active');
       onClose();
       return;
     }
 
     closingRef.current = true;
-    const { dx, dy, sx, sy } = getScreenTransform(panel);
+    const { dx, dy, sx, sy } = getOriginTransform(panel);
 
     const backdropAnim = backdrop.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: 360,
@@ -85,19 +89,19 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
         {
           transform: 'translate3d(0px, 0px, 0) scale(1, 1)',
           opacity: 1,
-          borderRadius: '14px',
+          borderRadius: '18px',
           offset: 0,
         },
         {
           transform: `translate3d(${dx * 0.92}px, ${dy * 0.92}px, 0) scale(${sx + (1 - sx) * 0.08}, ${sy + (1 - sy) * 0.08})`,
           opacity: 0.96,
-          borderRadius: '6px',
+          borderRadius: '12px',
           offset: 0.82,
         },
         {
           transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
           opacity: 0,
-          borderRadius: '4px',
+          borderRadius: '10px',
           offset: 1,
         },
       ],
@@ -115,6 +119,7 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
       backdropAnim.cancel();
       panelAnim.cancel();
       closingRef.current = false;
+      document.querySelector('.finder-card.is-origin-active')?.classList.remove('is-origin-active');
       onClose();
     };
 
@@ -134,14 +139,13 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
     setFiles([]);
     setUploadedVideoUrl(null);
 
-    // Animate expand from the laptop screen into fullscreen lightbox
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const panel = panelRef.current;
     const backdrop = backdropRef.current;
     if (!prefersReduced && panel && backdrop) {
       requestAnimationFrame(() => {
         if (cancelled) return;
-        const { dx, dy, sx, sy } = getScreenTransform(panel);
+        const { dx, dy, sx, sy } = getOriginTransform(panel);
         backdrop.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: 300,
           easing: 'ease-out',
@@ -151,16 +155,16 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
             {
               transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
               opacity: 0.35,
-              borderRadius: '4px',
+              borderRadius: '10px',
             },
             {
               transform: 'translate3d(0px, 0px, 0) scale(1, 1)',
               opacity: 1,
-              borderRadius: '14px',
+              borderRadius: '18px',
             },
           ],
           {
-            duration: 360,
+            duration: 380,
             easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
           }
         );
@@ -212,7 +216,7 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-3 backdrop-blur-md sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-3 backdrop-blur-xl sm:p-5"
       onClick={handleAnimatedClose}
       role="dialog"
       aria-modal="true"
@@ -220,11 +224,11 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
     >
       <div
         ref={panelRef}
-        className="relative flex h-[92vh] w-[96vw] max-w-6xl flex-col overflow-hidden rounded-[14px] border border-white/15 bg-[#081d38] text-white shadow-2xl will-change-transform"
+        className="relative flex h-[92vh] w-[96vw] max-w-6xl flex-col overflow-hidden rounded-[18px] border border-white/20 bg-[#081d38]/82 text-white shadow-2xl backdrop-blur-2xl will-change-transform"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Bar with Prominent Close Button */}
-        <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-3.5">
+        {/* Top Bar with Icon-Only Close */}
+        <div className="flex items-center justify-between gap-4 border-b border-white/12 px-5 py-3.5">
           <div className="min-w-0">
             <div className="truncate text-xs font-semibold tracking-wider text-sky-300/85 uppercase">
               {[item.row1, item.row2, item.row3].filter(Boolean).join(' · ') || item.keyLabel}
@@ -236,19 +240,17 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
           <button
             type="button"
             onClick={handleAnimatedClose}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white hover:text-[#081d38]"
-            aria-label={t.closeLabel}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white backdrop-blur-md transition hover:scale-105 hover:bg-white hover:text-[#081d38]"
+            aria-label="Close"
           >
             <X className="h-4 w-4" />
-            <span>{t.closeLabel}</span>
           </button>
         </div>
 
         {/* Fullscreen Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
-          {/* Primary Fullscreen Visual Stage */}
           {images.length > 0 && activeImg && (
-            <div className="relative overflow-hidden rounded-xl bg-black">
+            <div className="relative overflow-hidden rounded-xl bg-black/90">
               <img
                 src={activeImg.url}
                 alt={activeImg.meta.name}
@@ -260,18 +262,18 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
                   <button
                     type="button"
                     onClick={() => setImgIndex((imgIndex - 1 + images.length) % images.length)}
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-black/75 text-white transition hover:bg-black"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/65 text-white backdrop-blur-md transition hover:bg-black"
                     aria-label="Previous photo"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
-                  <span className="rounded-full bg-black/75 px-3.5 py-1 text-xs font-semibold tabular-nums">
+                  <span className="rounded-full border border-white/15 bg-black/65 px-3.5 py-1 text-xs font-semibold tabular-nums backdrop-blur-md">
                     {imgIndex + 1} / {images.length}
                   </span>
                   <button
                     type="button"
                     onClick={() => setImgIndex((imgIndex + 1) % images.length)}
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-black/75 text-white transition hover:bg-black"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/65 text-white backdrop-blur-md transition hover:bg-black"
                     aria-label="Next photo"
                   >
                     <ChevronRight className="h-4 w-4" />
@@ -279,13 +281,11 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
                 </div>
               )}
 
-              {/* Bottom-right YouTube-style Exit Fullscreen icon */}
               <button
                 type="button"
                 onClick={handleAnimatedClose}
-                title={t.fullscreenExit}
-                aria-label={t.fullscreenExit}
-                className="absolute right-3.5 bottom-3.5 flex h-10 w-10 items-center justify-center rounded-lg border border-white/25 bg-[#08162a]/80 text-white backdrop-blur-md transition hover:scale-105 hover:border-white/60 hover:bg-[#0f325c]"
+                aria-label="Exit fullscreen"
+                className="absolute right-3.5 bottom-3.5 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[#08162a]/75 text-white backdrop-blur-md transition hover:scale-105 hover:border-white/60 hover:bg-[#0f325c]"
               >
                 <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current" aria-hidden="true">
                   <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
@@ -309,6 +309,7 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
                   type="button"
                   onClick={() => setPlayYt(true)}
                   className="group relative h-full w-full"
+                  aria-label="Play"
                 >
                   <img
                     src={item.youtubeThumb || `https://i.ytimg.com/vi/${item.youtubeId}/hqdefault.jpg`}
@@ -317,8 +318,8 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
                     className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
                   />
                   <div className="absolute inset-0 flex items-center justify-center bg-black/35">
-                    <span className="flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#081d38] shadow-lg transition group-hover:scale-105">
-                      <Play className="h-4 w-4 fill-current" /> {t.playYouTubeBtn}
+                    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[#081d38] shadow-lg transition group-hover:scale-105">
+                      <Play className="h-6 w-6 fill-current" />
                     </span>
                   </div>
                 </button>
@@ -353,9 +354,8 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
               <button
                 type="button"
                 onClick={handleAnimatedClose}
-                title={t.fullscreenExit}
-                aria-label={t.fullscreenExit}
-                className="absolute right-3.5 bottom-3.5 flex h-10 w-10 items-center justify-center rounded-lg border border-white/25 bg-[#08162a]/80 text-white backdrop-blur-md transition hover:scale-105 hover:border-white/60 hover:bg-[#0f325c]"
+                aria-label="Exit fullscreen"
+                className="absolute right-3.5 bottom-3.5 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[#08162a]/75 text-white backdrop-blur-md transition hover:scale-105 hover:border-white/60 hover:bg-[#0f325c]"
               >
                 <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current" aria-hidden="true">
                   <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
@@ -378,9 +378,8 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
               <button
                 type="button"
                 onClick={handleAnimatedClose}
-                title={t.fullscreenExit}
-                aria-label={t.fullscreenExit}
-                className="absolute right-3.5 bottom-3.5 flex h-10 w-10 items-center justify-center rounded-lg border border-white/25 bg-[#08162a]/80 text-white backdrop-blur-md transition hover:scale-105 hover:border-white/60 hover:bg-[#0f325c]"
+                aria-label="Exit fullscreen"
+                className="absolute right-3.5 bottom-3.5 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[#08162a]/75 text-white backdrop-blur-md transition hover:scale-105 hover:border-white/60 hover:bg-[#0f325c]"
               >
                 <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current" aria-hidden="true">
                   <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
@@ -390,14 +389,13 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
           )}
 
           {loadingAssets && (
-            <div className="rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/70">
-              {t.loadingMedia}
+            <div className="flex justify-center py-4">
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
             </div>
           )}
 
-          {/* Description */}
           {hasSecondaryContent && item.description?.trim() && (
-            <div className="rounded-lg border border-white/10 bg-white/5 p-4">
+            <div className="rounded-xl border border-white/15 bg-white/6 p-4 backdrop-blur-md">
               <div className="text-xs font-semibold text-sky-300/85">{item.keyLabel}</div>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-white/90">
                 {item.description}
@@ -405,7 +403,6 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
             </div>
           )}
 
-          {/* Attached Files (PDF / DOCX / XLSX) */}
           {files.length > 0 && (
             <div className="space-y-2.5">
               <h4 className="text-xs font-semibold tracking-wider text-white/60 uppercase">
@@ -418,7 +415,7 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
                   return (
                     <div
                       key={f.meta.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-white/12 bg-white/5 px-3.5 py-2.5"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-white/15 bg-white/6 px-3.5 py-2.5 backdrop-blur-md"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span className="inline-flex h-8 w-10 shrink-0 items-center justify-center rounded bg-sky-400/20 text-[11px] font-bold text-sky-200">
@@ -438,18 +435,23 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
                             onClick={() =>
                               setPreviewPdfUrl(previewPdfUrl === f.url ? null : f.url)
                             }
-                            className="inline-flex items-center gap-1 rounded border border-white/20 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/10"
+                            aria-label="Preview"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 text-white hover:bg-white/15"
                           >
-                            <FileText className="h-3.5 w-3.5" />
-                            {previewPdfUrl === f.url ? t.collapseLabel : t.previewLabel}
+                            {previewPdfUrl === f.url ? (
+                              <EyeOff className="h-3.5 w-3.5" />
+                            ) : (
+                              <Eye className="h-3.5 w-3.5" />
+                            )}
                           </button>
                         )}
                         <a
                           href={f.url}
                           download={f.meta.name}
-                          className="inline-flex items-center gap-1 rounded bg-white px-2.5 py-1.5 text-xs font-semibold text-[#081d38] hover:bg-[#cfe5ff]"
+                          aria-label="Download"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[#081d38] hover:bg-[#cfe5ff]"
                         >
-                          <Download className="h-3.5 w-3.5" /> {t.downloadLabel}
+                          <Download className="h-3.5 w-3.5" />
                         </a>
                       </div>
                     </div>
@@ -458,7 +460,7 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
               </div>
 
               {previewPdfUrl && (
-                <div className="mt-3 overflow-hidden rounded-lg border border-white/15 bg-black">
+                <div className="mt-3 overflow-hidden rounded-xl border border-white/15 bg-black">
                   <iframe
                     src={previewPdfUrl}
                     title="PDF Preview"
@@ -469,7 +471,6 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
             </div>
           )}
 
-          {/* Cloud & External Links */}
           {item.links.length > 0 && (
             <div className="space-y-2.5">
               <h4 className="text-xs font-semibold tracking-wider text-white/60 uppercase">
@@ -485,7 +486,7 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
                       href={safe}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center justify-between gap-3 rounded-lg border border-white/15 bg-white/5 px-3.5 py-2.5 transition hover:border-sky-300/40 hover:bg-white/10"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-white/15 bg-white/6 px-3.5 py-2.5 backdrop-blur-md transition hover:border-sky-300/40 hover:bg-white/12"
                     >
                       <div className="min-w-0">
                         <div className="truncate text-sm font-semibold text-white">{lnk.label}</div>
