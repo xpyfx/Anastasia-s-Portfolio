@@ -27,6 +27,8 @@ import {
   buildYouTubeThumb,
   deletePortfolioCase,
   detectLinkPlatform,
+  extractAssetVideoId,
+  extractGoogleDriveId,
   extractYouTubeId,
   formatFileSize,
   getAssetMeta,
@@ -102,6 +104,8 @@ export function StudioCMS({
   const [keptFiles, setKeptFiles] = useState<ExistingAssetItem[]>([]);
   const [newDocFiles, setNewDocFiles] = useState<File[]>([]);
   const [removedAssetIds, setRemovedAssetIds] = useState<string[]>([]);
+  const [newVideoFile, setNewVideoFile] = useState<File | null>(null);
+  const [existingVideoMeta, setExistingVideoMeta] = useState<PortfolioAssetMeta | null>(null);
 
   const [links, setLinks] = useState<CloudLinkItem[]>([]);
   const [linkLabelInput, setLinkLabelInput] = useState('');
@@ -114,9 +118,12 @@ export function StudioCMS({
 
   const imgInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
 
   const ytPreviewId = useMemo(() => extractYouTubeId(youtubeUrl), [youtubeUrl]);
   const ytPreviewThumb = useMemo(() => buildYouTubeThumb(ytPreviewId), [ytPreviewId]);
+  const driveVideoPreviewId = useMemo(() => extractGoogleDriveId(videoUrl), [videoUrl]);
+  const assetVideoId = useMemo(() => extractAssetVideoId(videoUrl), [videoUrl]);
 
   useEffect(() => {
     const urls = newImageFiles.map((f) => URL.createObjectURL(f));
@@ -156,6 +163,8 @@ export function StudioCMS({
     setKeptFiles([]);
     setNewDocFiles([]);
     setRemovedAssetIds([]);
+    setNewVideoFile(null);
+    setExistingVideoMeta(null);
     setLinks([]);
     setLinkLabelInput('');
     setLinkUrlInput('');
@@ -176,6 +185,8 @@ export function StudioCMS({
     setPublished(item.published);
     setNewImageFiles([]);
     setNewDocFiles([]);
+    setNewVideoFile(null);
+    setExistingVideoMeta(null);
     setRemovedAssetIds([]);
     setLinks(item.links || []);
     setFormError(null);
@@ -200,6 +211,12 @@ export function StudioCMS({
       }))
     );
     setKeptFiles(docItems);
+
+    const vidAssetId = extractAssetVideoId(item.videoUrl);
+    if (vidAssetId) {
+      const vidMeta = await getAssetMeta(vidAssetId).catch(() => null);
+      setExistingVideoMeta(vidMeta);
+    }
   };
 
   const handleSignIn = async () => {
@@ -276,6 +293,28 @@ export function StudioCMS({
     setNewDocFiles((prev) => [...prev, ...valid.slice(0, maxAllowed)]);
   };
 
+  const handleSelectVideo = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const file = fileList[0];
+    const lower = file.name.toLowerCase();
+    const validExt = ['.mp4', '.webm', '.mov'].some((e) => lower.endsWith(e));
+    if (!validExt && !['video/mp4', 'video/webm', 'video/quicktime'].includes(file.type)) {
+      setFormError('僅支援 MP4、WEBM 或 MOV 影片格式');
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      setFormError(`影片「${file.name}」超過 6MB 上限（建議壓縮成短循環 MP4，或改用 YouTube 連結）`);
+      return;
+    }
+    setFormError(null);
+    if (assetVideoId) {
+      setRemovedAssetIds((p) => (p.includes(assetVideoId) ? p : [...p, assetVideoId]));
+    }
+    setExistingVideoMeta(null);
+    setVideoUrl('');
+    setNewVideoFile(file);
+  };
+
   const handleAddCloudLink = () => {
     const safeUrl = sanitizeHttpUrl(linkUrlInput);
     if (!safeUrl) {
@@ -310,6 +349,10 @@ export function StudioCMS({
       setFormError('請輸入有效的 YouTube 影片網址');
       return;
     }
+    if (mediaType === 'video' && !newVideoFile && !assetVideoId && !sanitizeHttpUrl(videoUrl)) {
+      setFormError('請上傳 MP4/WEBM 影片檔，或輸入有效的影片網址');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -330,6 +373,7 @@ export function StudioCMS({
             : `— ${description.trim()}`,
           mediaType,
           videoUrl,
+          newVideoFile,
           youtubeUrl,
           keptImageAssetIds: keptImages.map((i) => i.id),
           newImageFiles,
@@ -804,7 +848,7 @@ export function StudioCMS({
                           { id: 'youtube', label: 'YouTube', icon: Youtube },
                           { id: 'file', label: '檔案文件', icon: FileText },
                           { id: 'link', label: '雲端連結', icon: Link2 },
-                          { id: 'video', label: 'MP4 網址', icon: Film },
+                          { id: 'video', label: '影片播放', icon: Film },
                         ] as const
                       ).map((opt) => {
                         const Icon = opt.icon;
@@ -1155,19 +1199,93 @@ export function StudioCMS({
                     )}
                   </div>
 
-                  {/* Direct MP4 URL (when mediaType === 'video') */}
+                  {/* Video Upload or Direct URL / Google Drive (when mediaType === 'video') */}
                   {mediaType === 'video' && (
-                    <div className="rounded-xl border border-white/12 bg-white/5 p-4">
-                      <label className="block text-xs font-semibold text-white/70">
-                        MP4 影片直連網址
-                      </label>
-                      <input
-                        type="url"
-                        value={videoUrl}
-                        onChange={(e) => setVideoUrl(e.target.value)}
-                        placeholder="https://.../video.mp4"
-                        className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-sky-300 focus:outline-none"
-                      />
+                    <div className="space-y-3 rounded-xl border border-white/12 bg-white/5 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                          <Film className="h-4 w-4 text-sky-300" />
+                          <span>影片上傳（MP4 / WEBM，6MB 內可自動循環播放）</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => videoInputRef.current?.click()}
+                          className="inline-flex items-center gap-1 rounded-md border border-white/20 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/10"
+                        >
+                          <Upload className="h-3.5 w-3.5" /> 選擇影片檔
+                        </button>
+                        <input
+                          ref={videoInputRef}
+                          type="file"
+                          accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+                          onChange={(e) => {
+                            handleSelectVideo(e.target.files);
+                            e.target.value = '';
+                          }}
+                          className="hidden"
+                        />
+                      </div>
+
+                      {(newVideoFile || assetVideoId) && (
+                        <div className="flex items-center justify-between gap-2 rounded-lg border border-sky-400/35 bg-sky-500/10 px-3 py-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold text-sky-200">
+                              {newVideoFile
+                                ? `${newVideoFile.name} (${formatFileSize(newVideoFile.size)})`
+                                : existingVideoMeta
+                                  ? `${existingVideoMeta.name} (${formatFileSize(existingVideoMeta.size)})`
+                                  : `已上傳雲端影片 (${assetVideoId})`}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-white/70">
+                              將像示範作品一樣無邊框自動靜音循環播放於筆電螢幕中。
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (assetVideoId) {
+                                setRemovedAssetIds((p) =>
+                                  p.includes(assetVideoId) ? p : [...p, assetVideoId]
+                                );
+                              }
+                              setNewVideoFile(null);
+                              setExistingVideoMeta(null);
+                              setVideoUrl('');
+                            }}
+                            className="shrink-0 text-red-300 hover:text-red-200"
+                          >
+                            移除
+                          </button>
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block text-xs font-semibold text-white/70">
+                          或貼上 MP4 檔案直連網址 / Google Drive 影片連結
+                        </label>
+                        <input
+                          type="url"
+                          value={assetVideoId ? '' : videoUrl}
+                          onChange={(e) => {
+                            if (assetVideoId) {
+                              setRemovedAssetIds((p) =>
+                                p.includes(assetVideoId) ? p : [...p, assetVideoId]
+                              );
+                            }
+                            setNewVideoFile(null);
+                            setExistingVideoMeta(null);
+                            setVideoUrl(e.target.value);
+                          }}
+                          placeholder="https://.../video.mp4 或 https://drive.google.com/file/d/.../view"
+                          className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-sky-300 focus:outline-none"
+                        />
+                      </div>
+
+                      {driveVideoPreviewId && (
+                        <div className="rounded-lg border border-amber-300/30 bg-amber-500/10 px-3 py-2.5 text-[11px] leading-relaxed text-amber-100">
+                          偵測到 Google Drive 影片（ID：{driveVideoPreviewId}）。已自動轉為內嵌播放器（請確認雲端分享權限為「知道連結的任何人均可檢視」）。由於 Google Drive 無法自動靜音循環播放，若想和示範作品一樣自動播放，建議直接上方上傳 6MB 內的 MP4 檔或改用 YouTube 連結。
+                        </div>
+                      )}
                     </div>
                   )}
 

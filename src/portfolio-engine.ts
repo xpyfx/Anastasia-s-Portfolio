@@ -1,5 +1,7 @@
 import { STARTER_CASE_ZH, UI_COPY, type Lang } from './i18n';
 import {
+  extractAssetVideoId,
+  extractGoogleDriveId,
   formatFileSize,
   getAssetMeta,
   getFileExtensionBadge,
@@ -463,7 +465,7 @@ export function initPortfolioEngine(
       currentVideoEl.pause();
       currentVideoEl = null;
     }
-    screenEl.classList.remove('is-yt-playing');
+    screenEl.classList.remove('is-yt-playing', 'is-iframe-playing');
     screenStage.innerHTML = '';
   }
 
@@ -473,26 +475,115 @@ export function initPortfolioEngine(
     galleryIdx = 0;
     const t = UI_COPY[lang];
 
-    // 1. Direct MP4 Video
-    if (c.mediaType === 'video' && sanitizeHttpUrl(c.videoUrl)) {
+    // 1A. Uploaded Video Asset (asset://<id>)
+    const assetVideoId = extractAssetVideoId(c.videoUrl);
+    if (c.mediaType === 'video' && assetVideoId) {
+      const wrap = document.createElement('div');
+      wrap.className = 'screen-gallery';
+
+      const loader = document.createElement('div');
+      loader.className = 'screen-img-loading';
+      loader.textContent = lang === 'zh' ? '載入作品影片中...' : 'Loading video...';
+      wrap.appendChild(loader);
+
       const vid = document.createElement('video');
       vid.className = 'case-vid';
-      vid.crossOrigin = 'anonymous';
       vid.muted = true;
+      vid.autoplay = true;
       vid.loop = true;
       vid.playsInline = true;
-      vid.src = sanitizeHttpUrl(c.videoUrl);
-      vid.style.opacity = '1';
-      screenStage.appendChild(vid);
+      vid.style.opacity = '0';
+      vid.style.transition = 'opacity 0.25s ease';
+      wrap.appendChild(vid);
+      screenStage.appendChild(wrap);
       currentVideoEl = vid;
-      vid.play().catch(() => {});
-      return vid;
+
+      loadAssetBlobUrl(assetVideoId)
+        .then((loaded) => {
+          if (token !== activeRenderToken) return;
+          vid.onloadeddata = () => {
+            loader.style.display = 'none';
+            vid.style.opacity = '1';
+          };
+          vid.src = loaded.url;
+          vid.play().catch(() => {});
+        })
+        .catch(() => {
+          if (token !== activeRenderToken) return;
+          loader.textContent = lang === 'zh' ? '影片載入失敗' : 'Unable to load video';
+        });
+
+      return wrap;
     }
 
-    // 2. YouTube Embed / Auto-Thumbnail
+    // 1B. Google Drive Video Link -> Embed /preview iframe
+    const driveVideoId = extractGoogleDriveId(c.videoUrl);
+    if (c.mediaType === 'video' && driveVideoId) {
+      const wrap = document.createElement('div');
+      wrap.className = 'screen-yt-wrap';
+      screenEl.classList.add('is-iframe-playing');
+
+      const iframe = document.createElement('iframe');
+      iframe.className = 'screen-yt-iframe';
+      iframe.src = `https://drive.google.com/file/d/${driveVideoId}/preview`;
+      iframe.title = c.title;
+      iframe.allow = 'autoplay; fullscreen';
+      iframe.allowFullscreen = true;
+      wrap.appendChild(iframe);
+
+      screenStage.appendChild(wrap);
+      return wrap;
+    }
+
+    // 1C. Direct MP4 / WebM URL (no crossOrigin='anonymous' so third-party CDNs work without CORS)
+    const safeVideoUrl = sanitizeHttpUrl(c.videoUrl);
+    if (c.mediaType === 'video' && safeVideoUrl) {
+      const wrap = document.createElement('div');
+      wrap.className = 'screen-gallery';
+
+      const vid = document.createElement('video');
+      vid.className = 'case-vid';
+      vid.muted = true;
+      vid.autoplay = true;
+      vid.loop = true;
+      vid.playsInline = true;
+      vid.src = safeVideoUrl;
+      vid.style.opacity = '1';
+
+      vid.onerror = () => {
+        if (token !== activeRenderToken) return;
+        wrap.innerHTML = '';
+        const errBox = document.createElement('div');
+        errBox.className = 'screen-vid-error';
+        errBox.innerHTML = `
+          <div class="screen-vid-error-title">${escapeHtml(
+            lang === 'zh' ? '此連結無法直接自動播放影片' : 'Unable to autoplay this link directly'
+          )}</div>
+          <div class="screen-vid-error-sub">${escapeHtml(
+            lang === 'zh'
+              ? '此網址並非純 MP4 直連檔案，請點擊下方按鈕開啟原連結。'
+              : 'This URL is not a direct MP4 stream. Open it in a new tab below.'
+          )}</div>
+          <a href="${escapeHtml(safeVideoUrl)}" target="_blank" rel="noopener noreferrer" class="screen-vid-error-btn">
+            ${escapeHtml(lang === 'zh' ? '前往影片連結 ↗' : 'Open Video Link ↗')}
+          </a>
+        `;
+        errBox.querySelector('a')?.addEventListener('click', (e) => e.stopPropagation());
+        wrap.appendChild(errBox);
+      };
+
+      wrap.appendChild(vid);
+      screenStage.appendChild(wrap);
+      currentVideoEl = vid;
+      vid.play().catch(() => {});
+      return wrap;
+    }
+
+    // 2. YouTube Embed (Auto-play muted loop over thumbnail backdrop)
     if ((c.mediaType === 'youtube' || c.youtubeId) && c.youtubeId) {
       const wrap = document.createElement('div');
       wrap.className = 'screen-yt-wrap';
+      screenEl.classList.add('is-iframe-playing');
 
       const thumb = document.createElement('img');
       thumb.className = 'screen-cover-img';
@@ -501,27 +592,15 @@ export function initPortfolioEngine(
       thumb.referrerPolicy = 'no-referrer';
       wrap.appendChild(thumb);
 
-      const playBtn = document.createElement('button');
-      playBtn.type = 'button';
-      playBtn.className = 'screen-yt-play';
-      playBtn.setAttribute('aria-label', t.playYouTubeBtn);
-      playBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>${escapeHtml(t.playYouTube)}</span>`;
+      const iframe = document.createElement('iframe');
+      iframe.className = 'screen-yt-iframe';
+      iframe.src = `https://www.youtube-nocookie.com/embed/${c.youtubeId}?autoplay=1&mute=1&loop=1&playlist=${c.youtubeId}&playsinline=1&rel=0`;
+      iframe.title = c.title;
+      iframe.allow =
+        'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+      iframe.allowFullscreen = true;
+      wrap.appendChild(iframe);
 
-      playBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        screenEl.classList.add('is-yt-playing');
-        wrap.innerHTML = '';
-        const iframe = document.createElement('iframe');
-        iframe.className = 'screen-yt-iframe';
-        iframe.src = `https://www.youtube-nocookie.com/embed/${c.youtubeId}?autoplay=1&rel=0`;
-        iframe.title = c.title;
-        iframe.allow =
-          'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
-        iframe.allowFullscreen = true;
-        wrap.appendChild(iframe);
-      });
-
-      wrap.appendChild(playBtn);
       screenStage.appendChild(wrap);
       return wrap;
     }

@@ -563,6 +563,59 @@
       display: none;
     }
 
+    .screen.is-iframe-playing .screen-expand-btn {
+      bottom: 58px;
+      right: 16px;
+    }
+
+    .screen-vid-error {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 36px;
+      text-align: center;
+      background: radial-gradient(circle at 50% 45%, #113563 0%, #061428 100%);
+      color: #fff;
+    }
+
+    .screen-vid-error-title {
+      font-family: 'Inter Tight', sans-serif;
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    .screen-vid-error-sub {
+      max-width: 460px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: rgba(255, 255, 255, .75);
+    }
+
+    .screen-vid-error-btn {
+      margin-top: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: #fff;
+      color: var(--blue-900);
+      font-family: 'Inter Tight', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .screen-vid-error-btn:hover {
+      background: var(--sky);
+    }
+
     @media (max-width: 820px) {
       .screen-expand-btn {
         right: 18px;
@@ -570,6 +623,11 @@
         width: 58px;
         height: 58px;
         border-radius: 14px;
+      }
+
+      .screen.is-iframe-playing .screen-expand-btn {
+        bottom: 72px;
+        right: 18px;
       }
 
       .screen-expand-btn svg {

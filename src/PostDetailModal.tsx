@@ -11,6 +11,8 @@ import {
 import { UI_COPY, type Lang } from './i18n';
 import {
   detectLinkPlatform,
+  extractAssetVideoId,
+  extractGoogleDriveId,
   formatFileSize,
   getFileExtensionBadge,
   loadAssetBlobUrl,
@@ -45,9 +47,10 @@ function getScreenTransform(panelEl: HTMLElement | null) {
 export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
   const [images, setImages] = useState<LoadedAsset[]>([]);
   const [files, setFiles] = useState<LoadedAsset[]>([]);
+  const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string | null>(null);
   const [imgIndex, setImgIndex] = useState(0);
   const [previewPdfUrl, setPreviewPdfUrl] = useState<string | null>(null);
-  const [playYt, setPlayYt] = useState(false);
+  const [playYt, setPlayYt] = useState(true);
   const [loadingAssets, setLoadingAssets] = useState(false);
 
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -124,9 +127,10 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
     let cancelled = false;
     setImgIndex(0);
     setPreviewPdfUrl(null);
-    setPlayYt(false);
+    setPlayYt(true);
     setImages([]);
     setFiles([]);
+    setUploadedVideoUrl(null);
 
     // Animate expand from the laptop screen into fullscreen lightbox
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -161,7 +165,8 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
       });
     }
 
-    if (item.imageAssetIds.length === 0 && item.fileAssetIds.length === 0) {
+    const assetVidId = extractAssetVideoId(item.videoUrl);
+    if (item.imageAssetIds.length === 0 && item.fileAssetIds.length === 0 && !assetVidId) {
       return () => {
         cancelled = true;
       };
@@ -171,10 +176,12 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
     Promise.all([
       Promise.all(item.imageAssetIds.map((id) => loadAssetBlobUrl(id).catch(() => null))),
       Promise.all(item.fileAssetIds.map((id) => loadAssetBlobUrl(id).catch(() => null))),
-    ]).then(([imgs, docs]) => {
+      assetVidId ? loadAssetBlobUrl(assetVidId).catch(() => null) : Promise.resolve(null),
+    ]).then(([imgs, docs, vid]) => {
       if (cancelled) return;
       setImages(imgs.filter((x): x is LoadedAsset => x !== null));
       setFiles(docs.filter((x): x is LoadedAsset => x !== null));
+      setUploadedVideoUrl(vid?.url || null);
       setLoadingAssets(false);
     });
 
@@ -195,7 +202,8 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
   if (!item) return null;
 
   const activeImg = images[imgIndex];
-  const safeVideo = sanitizeHttpUrl(item.videoUrl);
+  const driveVideoId = extractGoogleDriveId(item.videoUrl);
+  const safeVideo = uploadedVideoUrl || sanitizeHttpUrl(item.videoUrl);
   const hasSecondaryContent =
     Boolean(item.description?.trim()) || files.length > 0 || item.links.length > 0;
 
@@ -288,7 +296,7 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
             <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
               {playYt ? (
                 <iframe
-                  src={`https://www.youtube-nocookie.com/embed/${item.youtubeId}?autoplay=1&rel=0`}
+                  src={`https://www.youtube-nocookie.com/embed/${item.youtubeId}?autoplay=1&mute=1&loop=1&playlist=${item.youtubeId}&playsinline=1&rel=0`}
                   title={item.title}
                   className="h-full w-full border-0"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -316,12 +324,25 @@ export function PostDetailModal({ item, lang, onClose }: PostDetailModalProps) {
             </div>
           )}
 
-          {!images.length && !item.youtubeId && safeVideo && (
+          {!images.length && !item.youtubeId && driveVideoId && (
+            <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
+              <iframe
+                src={`https://drive.google.com/file/d/${driveVideoId}/preview`}
+                title={item.title}
+                className="h-full w-full border-0"
+                allow="autoplay; fullscreen"
+                allowFullScreen
+              />
+            </div>
+          )}
+
+          {!images.length && !item.youtubeId && !driveVideoId && safeVideo && (
             <div className="relative overflow-hidden rounded-xl bg-black">
               <video
                 src={safeVideo}
                 controls
                 autoPlay
+                muted
                 loop
                 playsInline
                 className="mx-auto max-h-[72vh] w-full object-contain"

@@ -187,6 +187,29 @@ export function buildYouTubeThumb(videoId: string): string {
   return videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '';
 }
 
+export function extractGoogleDriveId(raw: string): string {
+  const safe = sanitizeHttpUrl(raw);
+  if (!safe) return '';
+  try {
+    const u = new URL(safe);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    if (host !== 'drive.google.com') return '';
+    const fileMatch = u.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+    if (fileMatch?.[1]) return fileMatch[1];
+    const idParam = u.searchParams.get('id');
+    if (idParam && /^[a-zA-Z0-9_-]{10,}$/.test(idParam)) return idParam;
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+export function extractAssetVideoId(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^asset:\/\/([a-zA-Z0-9_-]{1,128})$/);
+  return match?.[1] || '';
+}
+
 export function detectLinkPlatform(url: string): string {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -462,6 +485,40 @@ export async function uploadDocumentAsset(
   });
 }
 
+const ALLOWED_VIDEO_EXTS = ['.mp4', '.webm', '.mov'];
+const VIDEO_EXT_TO_MIME: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+};
+
+export async function uploadVideoAsset(
+  caseId: string,
+  file: File,
+  ownerId: string,
+  isPublic: boolean
+): Promise<string> {
+  const lower = file.name.toLowerCase();
+  const ext = ALLOWED_VIDEO_EXTS.find((e) => lower.endsWith(e));
+  if (!ext && !['video/mp4', 'video/webm', 'video/quicktime'].includes(file.type)) {
+    throw new Error('僅支援 MP4、WEBM 或 MOV 影片格式');
+  }
+  if (file.size > MAX_RAW_FILE_BYTES) {
+    throw new Error(`影片「${file.name}」超過 6MB 上限`);
+  }
+  const bytes = await file.arrayBuffer();
+  const mime = file.type || (ext ? VIDEO_EXT_TO_MIME[ext] : 'video/mp4');
+  return storeChunkedAsset({
+    caseId,
+    kind: 'file',
+    name: file.name,
+    mime,
+    bytes,
+    ownerId,
+    isPublic,
+  });
+}
+
 export async function updateAssetVisibility(assetId: string, isPublic: boolean): Promise<void> {
   const assetPath = `caseAssets/${assetId}`;
   try {
@@ -646,6 +703,7 @@ export interface SaveCasePayload {
   description: string;
   mediaType: MediaType;
   videoUrl: string;
+  newVideoFile?: File | null;
   youtubeUrl: string;
   keptImageAssetIds: string[];
   newImageFiles: File[];
@@ -664,7 +722,23 @@ export async function savePortfolioCase(
 ): Promise<string> {
   const caseId = payload.id && /^[a-zA-Z0-9_-]+$/.test(payload.id) ? payload.id : makeSafeId('case');
 
-  const safeVideoUrl = sanitizeHttpUrl(payload.videoUrl).slice(0, 500);
+  const existingVideoAssetId = extractAssetVideoId(payload.videoUrl);
+  let safeVideoUrl = existingVideoAssetId
+    ? `asset://${existingVideoAssetId}`
+    : sanitizeHttpUrl(payload.videoUrl).slice(0, 500);
+
+  if (payload.newVideoFile) {
+    const uploadedVidId = await uploadVideoAsset(
+      caseId,
+      payload.newVideoFile,
+      ownerId,
+      payload.published
+    );
+    safeVideoUrl = `asset://${uploadedVidId}`;
+  } else if (existingVideoAssetId) {
+    await updateAssetVisibility(existingVideoAssetId, payload.published);
+  }
+
   const safeYtUrl = sanitizeHttpUrl(payload.youtubeUrl).slice(0, 300);
   const youtubeId = extractYouTubeId(safeYtUrl);
   const youtubeThumb = buildYouTubeThumb(youtubeId);
@@ -770,7 +844,13 @@ export async function updateCaseSortOrder(caseId: string, sortOrder: number): Pr
 }
 
 export async function deletePortfolioCase(item: PortfolioCase): Promise<void> {
-  for (const aid of [...item.imageAssetIds, ...item.fileAssetIds]) {
+  const videoAssetId = extractAssetVideoId(item.videoUrl);
+  const allAssetIds = [
+    ...item.imageAssetIds,
+    ...item.fileAssetIds,
+    ...(videoAssetId ? [videoAssetId] : []),
+  ];
+  for (const aid of allAssetIds) {
     await deleteAssetAndChunks(aid);
   }
   const path = `cases/${item.id}`;
