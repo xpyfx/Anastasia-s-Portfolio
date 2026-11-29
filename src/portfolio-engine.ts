@@ -346,12 +346,33 @@ export function initPortfolioEngine(
     return c;
   }
 
+  function fitTicketTitle() {
+    const mob = window.innerWidth <= 820;
+    const u = Math.min(window.innerWidth / 1440, window.innerHeight / 900);
+    const maxFs = mob ? 38 : Math.max(18, 50 * u);
+    const minFs = 8;
+    ticketTitle.style.fontSize = maxFs + 'px';
+    const boxWidth = ticketTitle.clientWidth;
+    if (!boxWidth) return;
+    const avail = Math.max(10, boxWidth - 4);
+    const needed = ticketTitle.scrollWidth;
+    if (needed > avail) {
+      let fs = Math.max(minFs, Math.floor(maxFs * (avail / needed) * 10) / 10);
+      ticketTitle.style.fontSize = fs + 'px';
+      while (ticketTitle.scrollWidth > avail && fs > minFs) {
+        fs = Math.max(minFs, fs - 0.5);
+        ticketTitle.style.fontSize = fs + 'px';
+      }
+    }
+  }
+
   function fillCase(i: number) {
     const raw = cases[i] || STARTER_CASES[0];
     const c = resolveLocalizedCase(raw);
-    const t = UI_COPY[lang];
 
     ticketTitle.textContent = c.title;
+    fitTicketTitle();
+    requestAnimationFrame(() => fitTicketTitle());
     const rows = [c.row1, c.row2, c.row3];
     rows.forEach((txt, r) => {
       if (ticketRows[r]) ticketRows[r].textContent = txt;
@@ -1148,6 +1169,7 @@ export function initPortfolioEngine(
   window.addEventListener('resize', () => {
     frame.classList.remove('glide');
     place(mode);
+    if (mode === 'case') fitTicketTitle();
   });
 
   applyLanguageUI();
@@ -1161,6 +1183,9 @@ export function initPortfolioEngine(
       });
 
   const fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
+  fontsReady.then(() => {
+    if (mode === 'case') fitTicketTitle();
+  });
 
   Promise.race([Promise.all([fontsReady, plateReady]), wait(2500)]).then(startEntrance);
   setTimeout(startEntrance, 4000);

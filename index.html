@@ -840,11 +840,12 @@
       top: calc(98 * var(--n));
       width: calc(348 * var(--n));
       height: calc(182 * var(--n));
+      overflow: hidden;
       background: #fff;
       color: var(--ink);
       border-radius: calc(3 * var(--n));
       box-shadow: 0 calc(18 * var(--n)) calc(40 * var(--n)) rgba(0, 0, 0, .28);
-      padding: calc(26 * var(--n)) calc(34 * var(--n)) 0 calc(44 * var(--n));
+      padding: calc(26 * var(--n)) calc(40 * var(--n)) 0 calc(44 * var(--n));
       transform-origin: 50% 0;
       opacity: 0;
       pointer-events: none;
@@ -866,10 +867,13 @@
 
     .ticket h2 {
       margin: 0;
+      display: block;
+      width: 100%;
+      height: calc(52 * var(--n));
       font-family: 'Anton', sans-serif;
       font-weight: 400;
       font-size: calc(50 * var(--n));
-      line-height: 1;
+      line-height: calc(52 * var(--n));
       letter-spacing: -.01em;
       white-space: nowrap;
       color: var(--ink);
@@ -1111,7 +1115,7 @@
         transform: translateX(-50%);
         width: min(86vw, 360px);
         height: auto;
-        padding: 22px 26px 16px 36px;
+        padding: 22px 34px 16px 36px;
         border-radius: 3px;
         box-shadow: 0 18px 40px rgba(0, 0, 0, .28);
       }
@@ -1127,7 +1131,9 @@
       .ticket .hole.br { right: 10px; bottom: 10px; }
 
       .ticket h2 {
+        height: 40px;
         font-size: 38px;
+        line-height: 40px;
       }
 
       .ticket .rows {
