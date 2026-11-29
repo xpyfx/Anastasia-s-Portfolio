@@ -15,15 +15,24 @@ const HX = (u: string) =>
 const CF = 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/';
 
 const ASSETS = {
-  plate: HX(CF + 'hf_20261111_001031_a09dc558-2c69-4e05-83a4-5f01ebdd1363.png'),
+  deskPlate: '/assets/aistudio/image_eacbf8d5.png',
   casePlate: HX(CF + 'hf_20261111_001031_4a7c3fd9-2168-4219-9736-096a17bbb0e2.png'),
-  cut: HX(CF + 'hf_20261111_001143_ec356b1a-50a2-4b50-82fc-e346c914a406.png'),
   badge:
     'https://images.higgs.ai/?default=1&output=webp&url=' +
     encodeURIComponent(CF + 'hf_20261111_001143_65c037e6-0768-4b12-9f17-17be132ce16b.png') +
     '&w=1200&q=85',
-  trans: CF + 'hf_20261111_001144_2b054228-95af-41d5-922d-b02979fe485b.mp4',
 };
+
+const GIRL_GAZE_FRAMES = [
+  '/assets/aistudio/1_9ea8ae2f.png',
+  '/assets/aistudio/2_9d77c586.png',
+  '/assets/aistudio/3_fbc36f62.png',
+  '/assets/aistudio/4_f53ece89.png',
+  '/assets/aistudio/5_009a6150.png',
+] as const;
+
+const GAZE_STEP_PX = 55;
+const HERO_SCROLL_MAX = GAZE_STEP_PX * (GIRL_GAZE_FRAMES.length - 1);
 
 export interface EngineCallbacks {
   onOpenAdmin?: () => void;
@@ -49,10 +58,10 @@ export function initPortfolioEngine(
 
   const stage = $('.stage');
   const frame = $('.frame');
-  const plate = $<HTMLImageElement>('.plate');
-  const cut = $<HTMLImageElement>('.cut');
+  const plate = $<HTMLCanvasElement>('.plate');
+  const cutStack = $('.cut-stack');
+  const cutFrames = $$<HTMLImageElement>('.cut-frame');
   const caseplate = $<HTMLImageElement>('.caseplate');
-  const trans = $<HTMLVideoElement>('.trans');
   const wm = $('.frame .wm');
   const scriptEl = $('.frame .script');
   const badge = $('.frame .badge');
@@ -89,16 +98,77 @@ export function initPortfolioEngine(
   const prevLbl = $('.nav-case.prev .lbl');
   const nextLbl = $('.nav-case.next .lbl');
 
-  // Hydrate hero assets
-  plate.src = ASSETS.plate;
-  cut.src = ASSETS.cut;
+  // Hydrate studio desk backdrop (painting out original figure cleanly while keeping left desk + chair)
+  const plateReady = new Promise<void>((resolve) => {
+    const srcImg = new Image();
+    srcImg.onload = () => {
+      try {
+        const w = plate.width;
+        const h = plate.height;
+        const ctx = plate.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(srcImg, 0, 0, w, h);
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const data = imgData.data;
+          const xRightSample = 1650;
+          for (let y = 0; y < h; y++) {
+            const xLeftSample = y < 885 ? 672 : 804;
+            const span = xRightSample - xLeftSample;
+            let rL = 0, gL = 0, bL = 0;
+            for (let k = -2; k <= 0; k++) {
+              const idxL = (y * w + (xLeftSample + k)) * 4;
+              rL += data[idxL];
+              gL += data[idxL + 1];
+              bL += data[idxL + 2];
+            }
+            rL /= 3;
+            gL /= 3;
+            bL /= 3;
+
+            let rR = 0, gR = 0, bR = 0;
+            for (let k = 0; k <= 2; k++) {
+              const idxR = (y * w + (xRightSample + k)) * 4;
+              rR += data[idxR];
+              gR += data[idxR + 1];
+              bR += data[idxR + 2];
+            }
+            rR /= 3;
+            gR /= 3;
+            bR /= 3;
+
+            for (let x = xLeftSample; x < xRightSample; x++) {
+              const t = (x - xLeftSample) / span;
+              const dither = (((x * 17 + y * 31) % 3) - 1) * 0.4;
+              const p = (y * w + x) * 4;
+              data[p] = Math.max(0, Math.min(255, Math.round(rL + (rR - rL) * t + dither)));
+              data[p + 1] = Math.max(0, Math.min(255, Math.round(gL + (gR - gL) * t + dither)));
+              data[p + 2] = Math.max(0, Math.min(255, Math.round(bL + (bR - bL) * t + dither)));
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+        }
+      } catch {
+        // ignore
+      }
+      plate.style.opacity = '1';
+      resolve();
+    };
+    srcImg.onerror = () => resolve();
+    srcImg.src = ASSETS.deskPlate;
+  });
+
+  // Hydrate female hero gaze frames (1 -> 2 -> 3 -> 4 -> 5, left to right) & studio assets
+  cutFrames.forEach((imgEl, i) => {
+    const src = GIRL_GAZE_FRAMES[i] || GIRL_GAZE_FRAMES[0];
+    imgEl.src = src;
+  });
   caseplate.src = ASSETS.casePlate;
   const badgeImg = badge.querySelector('img');
   if (badgeImg) badgeImg.src = ASSETS.badge;
   const badgePh = badge.querySelector<HTMLElement>('.ph');
-  if (badgePh) badgePh.style.backgroundImage = `url("${ASSETS.cut}")`;
+  if (badgePh) badgePh.style.backgroundImage = `url("${GIRL_GAZE_FRAMES[2]}")`;
 
-  // Clone badge for mobile UI layer
+  // Clone badge for mobile UI layer (after hydrating headshot & strap)
   const mBadge = badge.cloneNode(true) as HTMLElement;
   mBadgeWrap.appendChild(mBadge);
 
@@ -108,10 +178,23 @@ export function initPortfolioEngine(
   let idx = 0;
   let busy = false;
   let modalOpen = false;
-  let transReady = false;
   let currentVideoEl: HTMLVideoElement | null = null;
   let galleryIdx = 0;
   let activeRenderToken = 0;
+
+  let gazeIdx = 0;
+  let heroScrollPos = 0;
+  let lastGazeStepAt = 0;
+  let diveReadyAt = 0;
+
+  function setGaze(nextIdx: number): boolean {
+    const clamped = Math.max(0, Math.min(GIRL_GAZE_FRAMES.length - 1, nextIdx));
+    if (clamped === gazeIdx) return false;
+    cutFrames[gazeIdx]?.classList.remove('is-active');
+    cutFrames[clamped]?.classList.add('is-active');
+    gazeIdx = clamped;
+    return true;
+  }
 
   function applyLanguageUI() {
     const t = UI_COPY[lang];
@@ -142,7 +225,6 @@ export function initPortfolioEngine(
 
   const d = (ms: number) => (RM ? 0 : ms);
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-  const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
   const swayAnims: Animation[] = [];
   let swingAnim: Animation | null = null;
@@ -174,29 +256,6 @@ export function initPortfolioEngine(
     }
   }
 
-  // Fetch transition video as Blob so single-keyframe Kling clip never stalls on seek
-  trans.addEventListener(
-    'loadeddata',
-    () => {
-      transReady = true;
-    },
-    { once: true }
-  );
-
-  fetch(ASSETS.trans)
-    .then((r) => {
-      if (!r.ok) throw new Error('fetch failed');
-      return r.blob();
-    })
-    .then((blob) => {
-      trans.src = URL.createObjectURL(blob);
-      trans.load();
-    })
-    .catch(() => {
-      trans.src = ASSETS.trans;
-      trans.load();
-    });
-
   function pose(m: 'hero' | 'case') {
     const W = window.innerWidth;
     const H = window.innerHeight;
@@ -204,8 +263,8 @@ export function initPortfolioEngine(
 
     if (mob) {
       if (m === 'hero') {
-        const s = Math.min(W / 650, (0.62 * H) / 810);
-        return { s, x: W / 2 - 805 * s, y: H - 790 * s, mob: true, th: 150 };
+        const s = Math.min(W / 620, (0.66 * H) / 810);
+        return { s, x: W / 2 - 765 * s, y: H - 800 * s, mob: true, th: 150 };
       }
       const navH = 0.022 * H + 42 + 22;
       const th = ticket.offsetHeight || 150;
@@ -346,20 +405,33 @@ export function initPortfolioEngine(
     return c;
   }
 
+  function measureTitleTextWidth(): number {
+    ticketTitle.style.display = 'inline-block';
+    ticketTitle.style.width = 'auto';
+    ticketTitle.style.overflow = 'visible';
+    const ow = ticketTitle.offsetWidth;
+    ticketTitle.style.display = '';
+    ticketTitle.style.width = '';
+    ticketTitle.style.overflow = '';
+    return ow;
+  }
+
   function fitTicketTitle() {
     const mob = window.innerWidth <= 820;
     const u = Math.min(window.innerWidth / 1440, window.innerHeight / 900);
-    const maxFs = mob ? 38 : Math.max(18, 50 * u);
-    const minFs = 8;
+    const maxFs = mob ? 38 : Math.max(22, 50 * u);
+    const minFs = mob ? 14 : 16;
+    ticketTitle.style.display = '';
+    ticketTitle.style.width = '';
     ticketTitle.style.fontSize = maxFs + 'px';
     const boxWidth = ticketTitle.clientWidth;
     if (!boxWidth) return;
-    const avail = Math.max(10, boxWidth - 4);
-    const needed = ticketTitle.scrollWidth;
+    const avail = Math.max(20, boxWidth - 2);
+    const needed = measureTitleTextWidth();
     if (needed > avail) {
       let fs = Math.max(minFs, Math.floor(maxFs * (avail / needed) * 10) / 10);
       ticketTitle.style.fontSize = fs + 'px';
-      while (ticketTitle.scrollWidth > avail && fs > minFs) {
+      while (measureTitleTextWidth() > avail && fs > minFs) {
         fs = Math.max(minFs, fs - 0.5);
         ticketTitle.style.fontSize = fs + 'px';
       }
@@ -747,9 +819,10 @@ export function initPortfolioEngine(
     idx = Math.max(0, Math.min(targetIdx, cases.length - 1));
     document.body.classList.add('is-case');
 
+    clearAnim(plate);
     plate.style.visibility = 'hidden';
-    clearAnim(cut);
-    cut.style.opacity = '0';
+    clearAnim(cutStack);
+    cutStack.style.opacity = '0';
     clearAnim(screenEl);
     screenEl.style.opacity = '1';
 
@@ -787,84 +860,74 @@ export function initPortfolioEngine(
     document.body.classList.add('busy');
 
     heroOut();
-    await wait(d(330));
+    await wait(d(260));
 
     fillCase(targetIdx);
 
-    if (RM || !transReady) {
-      if (!RM) {
-        frame.style.setProperty('--glide', '1.2s');
-        frame.classList.add('glide');
-      } else {
-        frame.classList.remove('glide');
-      }
+    if (RM) {
+      frame.classList.remove('glide');
       place('case');
+      clearAnim(plate);
       plate.style.visibility = 'hidden';
-      clearAnim(cut);
-      cut.style.opacity = '0';
-      if (RM) {
-        caseplate.style.opacity = '1';
-      } else {
-        runAnim(caseplate, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: 500,
-          easing: 'ease-out',
-          fill: 'forwards',
-        });
-        await wait(500);
-      }
+      clearAnim(cutStack);
+      cutStack.style.opacity = '0';
+      clearAnim(caseplate);
+      caseplate.style.opacity = '1';
       await arriveCase(true, targetIdx);
       return;
     }
 
-    trans.currentTime = 0;
-    trans.style.opacity = '1';
-    await nextFrame();
-    await nextFrame();
-
-    plate.style.visibility = 'hidden';
-    runAnim(cut, [{ opacity: 1 }, { opacity: 0 }], {
-      duration: 260,
-      easing: 'ease-out',
-      fill: 'forwards',
-    });
-
-    frame.style.setProperty('--glide', '1.6s');
+    frame.style.setProperty('--glide', '1.25s');
     frame.classList.add('glide');
     place('case');
 
-    try {
-      await trans.play();
-    } catch {
-      // ignore
-    }
+    runAnim(
+      cutStack,
+      [
+        { opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' },
+        { opacity: 0, transform: 'scale(2.85)', filter: 'blur(6px)' },
+      ],
+      { duration: 680, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }
+    );
+    runAnim(
+      plate,
+      [
+        {
+          opacity: 1,
+          transform: 'scale(1)',
+          filter: 'hue-rotate(60deg) saturate(1.12) blur(0px)',
+        },
+        {
+          opacity: 0,
+          transform: 'scale(1.12)',
+          filter: 'hue-rotate(60deg) saturate(1.12) blur(8px)',
+        },
+      ],
+      { duration: 620, easing: 'ease-out', fill: 'forwards' }
+    );
 
-    await new Promise<void>((resolve) => {
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        resolve();
-      };
-      trans.addEventListener('ended', finish, { once: true });
-      const tick = () => {
-        if (done) return;
-        const dur = Number.isFinite(trans.duration) && trans.duration > 0 ? trans.duration : 5.04;
-        const p = trans.currentTime / dur;
-        if (trans.ended || p >= 0.995) {
-          finish();
-          return;
-        }
-        trans.playbackRate = Math.max(1.2, 1.8 + 2.4 * Math.sin(Math.PI * Math.min(p * 1.08, 1)));
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-      setTimeout(finish, 3200);
-    });
+    runAnim(
+      caseplate,
+      [
+        {
+          opacity: 0,
+          transform: 'scale(0.76)',
+          filter: 'hue-rotate(60deg) saturate(1.12) blur(8px)',
+        },
+        {
+          opacity: 1,
+          transform: 'scale(1)',
+          filter: 'hue-rotate(60deg) saturate(1.12) blur(0px)',
+        },
+      ],
+      { duration: 1050, delay: 140, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
+    );
 
-    trans.pause();
+    await wait(1150);
+
     clearAnim(caseplate);
     caseplate.style.opacity = '1';
-    trans.style.opacity = '0';
+    caseplate.style.transform = 'none';
 
     await arriveCase(true, targetIdx);
   }
@@ -914,10 +977,14 @@ export function initPortfolioEngine(
     document.body.classList.remove('busy');
   }
 
-  async function toHero() {
+  async function toHero(targetGaze = 0) {
     if (busy || mode !== 'case') return;
     busy = true;
     document.body.classList.add('busy');
+
+    setGaze(targetGaze);
+    heroScrollPos = gazeIdx * GAZE_STEP_PX;
+    diveReadyAt = performance.now() + 700;
 
     caseOut();
     runAnim(screenEl, [{ opacity: 1 }, { opacity: 0 }], {
@@ -933,32 +1000,56 @@ export function initPortfolioEngine(
     if (!RM) frame.classList.add('glide');
     place('hero');
 
+    clearAnim(plate);
     plate.style.visibility = 'visible';
-    clearAnim(cut);
-    runAnim(cut, [{ opacity: 0 }, { opacity: 1 }], {
-      duration: d(700),
-      delay: d(150),
-      easing: 'ease-out',
-      fill: 'forwards',
-    });
+    runAnim(
+      plate,
+      [
+        {
+          opacity: 0,
+          transform: 'scale(1.12)',
+          filter: 'hue-rotate(60deg) saturate(1.12) blur(8px)',
+        },
+        {
+          opacity: 1,
+          transform: 'scale(1)',
+          filter: 'hue-rotate(60deg) saturate(1.12) blur(0px)',
+        },
+      ],
+      { duration: d(900), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
+    );
+
+    clearAnim(cutStack);
+    runAnim(
+      cutStack,
+      [
+        { opacity: 0, transform: 'scale(1.22)', filter: 'blur(6px)' },
+        { opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' },
+      ],
+      {
+        duration: d(780),
+        delay: d(120),
+        easing: 'cubic-bezier(.2,.8,.2,1)',
+        fill: 'forwards',
+      }
+    );
 
     clearAnim(caseplate);
     runAnim(
       caseplate,
       [
-        { opacity: 1, filter: 'hue-rotate(60deg) saturate(1.12) blur(0px)' },
-        { opacity: 0, filter: 'hue-rotate(60deg) saturate(1.12) blur(12px)' },
+        {
+          opacity: 1,
+          transform: 'scale(1)',
+          filter: 'hue-rotate(60deg) saturate(1.12) blur(0px)',
+        },
+        {
+          opacity: 0,
+          transform: 'scale(0.84)',
+          filter: 'hue-rotate(60deg) saturate(1.12) blur(12px)',
+        },
       ],
-      { duration: d(800), easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }
-    );
-
-    runAnim(
-      plate,
-      [
-        { transform: 'scale(1.12)', filter: 'hue-rotate(60deg) saturate(1.12) blur(8px)' },
-        { transform: 'scale(1)', filter: 'hue-rotate(60deg) saturate(1.12) blur(0px)' },
-      ],
-      { duration: d(900), easing: 'cubic-bezier(.2,.8,.2,1)' }
+      { duration: d(750), easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }
     );
 
     await wait(d(250));
@@ -968,8 +1059,13 @@ export function initPortfolioEngine(
     stopCurrentScreenMedia();
     clearAnim(caseplate);
     caseplate.style.opacity = '0';
-    clearAnim(cut);
-    cut.style.opacity = '1';
+    caseplate.style.transform = 'none';
+    clearAnim(cutStack);
+    cutStack.style.opacity = '1';
+    cutStack.style.transform = 'none';
+    clearAnim(plate);
+    plate.style.opacity = '1';
+    plate.style.transform = 'none';
     clearAnim(screenEl);
     screenEl.style.opacity = '0';
 
@@ -985,8 +1081,52 @@ export function initPortfolioEngine(
 
   function goPrev() {
     if (mode === 'case') {
-      if (idx === 0) void toHero();
+      if (idx === 0) void toHero(GIRL_GAZE_FRAMES.length - 1);
       else void swapTo(idx - 1);
+    }
+  }
+
+  function stepHeroGazeByWheel(deltaY: number) {
+    const now = performance.now();
+    if (deltaY > 0) {
+      if (gazeIdx < GIRL_GAZE_FRAMES.length - 1) {
+        if (now - lastGazeStepAt < 75) return;
+        const clampedStep = Math.min(Math.max(deltaY, 14), GAZE_STEP_PX);
+        heroScrollPos = Math.min(HERO_SCROLL_MAX, heroScrollPos + clampedStep);
+        const desired = Math.min(
+          GIRL_GAZE_FRAMES.length - 1,
+          Math.round(heroScrollPos / GAZE_STEP_PX)
+        );
+        if (desired > gazeIdx) {
+          const next = gazeIdx + 1;
+          setGaze(next);
+          heroScrollPos = next * GAZE_STEP_PX;
+          lastGazeStepAt = now;
+          if (next === GIRL_GAZE_FRAMES.length - 1) {
+            diveReadyAt = now + 400;
+          }
+        }
+        return;
+      }
+      if (now >= diveReadyAt && deltaY >= 14) {
+        wheelLock = now + 900;
+        void toCase(0);
+      }
+      return;
+    }
+
+    // Scrolling up reverses eyes from right to left (5 -> 4 -> 3 -> 2 -> 1)
+    if (gazeIdx > 0 || heroScrollPos > 0) {
+      if (now - lastGazeStepAt < 75) return;
+      const clampedStep = Math.min(Math.max(-deltaY, 14), GAZE_STEP_PX);
+      heroScrollPos = Math.max(0, heroScrollPos - clampedStep);
+      const desired = Math.max(0, Math.round(heroScrollPos / GAZE_STEP_PX));
+      if (desired < gazeIdx) {
+        const next = gazeIdx - 1;
+        setGaze(next);
+        heroScrollPos = next * GAZE_STEP_PX;
+        lastGazeStepAt = now;
+      }
     }
   }
 
@@ -1063,11 +1203,18 @@ export function initPortfolioEngine(
   }
 
   // Event wiring
-  tag1.addEventListener('click', () => void toHero());
+  tag1.addEventListener('click', () => {
+    if (mode === 'hero') {
+      setGaze(0);
+      heroScrollPos = 0;
+    } else {
+      void toHero(0);
+    }
+  });
   tag2.addEventListener('click', () => void toCase(0));
   tag3.addEventListener('click', () => callbacks.onToggleLanguage?.());
   tag4.addEventListener('click', (e) => e.preventDefault());
-  logo.addEventListener('click', () => void toHero());
+  logo.addEventListener('click', () => void toHero(0));
   prevBtn.addEventListener('click', () => goPrev());
   nextBtn.addEventListener('click', () => goNext());
   screenExpandBtn?.addEventListener('click', (e) => {
@@ -1092,6 +1239,11 @@ export function initPortfolioEngine(
       e.preventDefault();
       const now = performance.now();
       if (busy || now < wheelLock) return;
+      if (mode === 'hero') {
+        if (Math.abs(e.deltaY) < 4) return;
+        stepHeroGazeByWheel(e.deltaY);
+        return;
+      }
       if (Math.abs(e.deltaY) < 18) return;
       wheelLock = now + 900;
       if (e.deltaY > 0) goNext();
@@ -1103,6 +1255,8 @@ export function initPortfolioEngine(
   let tx = 0;
   let ty = 0;
   let tActive = false;
+  let touchStartGaze = 0;
+  let touchStartHeroScroll = 0;
 
   window.addEventListener(
     'touchstart',
@@ -1111,6 +1265,8 @@ export function initPortfolioEngine(
       tx = e.touches[0].clientX;
       ty = e.touches[0].clientY;
       tActive = true;
+      touchStartGaze = gazeIdx;
+      touchStartHeroScroll = heroScrollPos;
     },
     { passive: true }
   );
@@ -1120,6 +1276,17 @@ export function initPortfolioEngine(
     (e) => {
       if (modalOpen) return;
       e.preventDefault();
+      if (!tActive || busy || mode !== 'hero' || e.touches.length !== 1) return;
+      const dy = e.touches[0].clientY - ty;
+      const nextScroll = Math.max(0, Math.min(HERO_SCROLL_MAX, touchStartHeroScroll - dy * 1.1));
+      heroScrollPos = nextScroll;
+      const desired = Math.max(
+        0,
+        Math.min(GIRL_GAZE_FRAMES.length - 1, Math.round(nextScroll / GAZE_STEP_PX))
+      );
+      if (setGaze(desired) && desired === GIRL_GAZE_FRAMES.length - 1) {
+        diveReadyAt = performance.now() + 350;
+      }
     },
     { passive: false }
   );
@@ -1132,10 +1299,20 @@ export function initPortfolioEngine(
       const t = e.changedTouches[0];
       const dx = t.clientX - tx;
       const dy = t.clientY - ty;
+      if (mode === 'hero') {
+        if (
+          touchStartGaze === GIRL_GAZE_FRAMES.length - 1 &&
+          dy <= -45 &&
+          Math.abs(dy) >= Math.abs(dx)
+        ) {
+          void toCase(0);
+        }
+        return;
+      }
       if (Math.abs(dy) >= 40 && Math.abs(dy) >= Math.abs(dx)) {
         if (dy < 0) goNext();
         else goPrev();
-      } else if (mode === 'case' && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) {
+      } else if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) {
         if (dx < 0) goNext();
         else goPrev();
       }
@@ -1154,13 +1331,32 @@ export function initPortfolioEngine(
     }
     if (modalOpen || busy) return;
     const k = e.key;
-    if (k === 'ArrowDown' || k === 'PageDown' || k === ' ') {
+    if (mode === 'hero') {
+      if (k === 'ArrowDown' || k === 'PageDown' || k === ' ') {
+        e.preventDefault();
+        if (gazeIdx < GIRL_GAZE_FRAMES.length - 1) {
+          const next = gazeIdx + 1;
+          setGaze(next);
+          heroScrollPos = next * GAZE_STEP_PX;
+          if (next === GIRL_GAZE_FRAMES.length - 1) diveReadyAt = performance.now() + 350;
+        } else {
+          void toCase(0);
+        }
+      } else if (k === 'ArrowUp' || k === 'PageUp') {
+        e.preventDefault();
+        if (gazeIdx > 0) {
+          const next = gazeIdx - 1;
+          setGaze(next);
+          heroScrollPos = next * GAZE_STEP_PX;
+        }
+      }
+      return;
+    }
+
+    if (k === 'ArrowDown' || k === 'PageDown' || k === ' ' || k === 'ArrowRight') {
       e.preventDefault();
       goNext();
-    } else if (k === 'ArrowRight' && mode === 'case') {
-      e.preventDefault();
-      goNext();
-    } else if ((k === 'ArrowUp' || k === 'PageUp' || k === 'ArrowLeft') && mode === 'case') {
+    } else if (k === 'ArrowUp' || k === 'PageUp' || k === 'ArrowLeft') {
       e.preventDefault();
       goPrev();
     }
@@ -1175,19 +1371,33 @@ export function initPortfolioEngine(
   applyLanguageUI();
   place('hero');
 
-  const plateReady = plate.complete
-    ? Promise.resolve()
-    : new Promise<void>((res) => {
-        plate.addEventListener('load', () => res(), { once: true });
-        plate.addEventListener('error', () => res(), { once: true });
-      });
+  const cutFramesReady = Promise.all(
+    cutFrames.map((imgEl) =>
+      imgEl.complete
+        ? imgEl.decode?.().catch(() => {}) ?? Promise.resolve()
+        : new Promise<void>((res) => {
+            imgEl.addEventListener(
+              'load',
+              () => {
+                if (typeof imgEl.decode === 'function') {
+                  imgEl.decode().catch(() => {}).finally(res);
+                } else {
+                  res();
+                }
+              },
+              { once: true }
+            );
+            imgEl.addEventListener('error', () => res(), { once: true });
+          })
+    )
+  );
 
   const fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
   fontsReady.then(() => {
     if (mode === 'case') fitTicketTitle();
   });
 
-  Promise.race([Promise.all([fontsReady, plateReady]), wait(2500)]).then(startEntrance);
+  Promise.race([Promise.all([fontsReady, plateReady, cutFramesReady]), wait(2500)]).then(startEntrance);
   setTimeout(startEntrance, 4000);
 
   return {
@@ -1218,7 +1428,7 @@ export function initPortfolioEngine(
         await swapTo(target);
       }
     },
-    toHero: () => toHero(),
+    toHero: () => toHero(0),
     toCase: () => toCase(0),
   };
 }

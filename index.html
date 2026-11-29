@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Haldoren — Motion Design Portfolio</title>
-  <meta name="description" content="Interactive single-screen portfolio hero for motion designer Haldoren featuring a camera dive transition and case study previews." />
-  <meta property="og:title" content="Haldoren — Motion Design Portfolio" />
-  <meta property="og:description" content="Interactive single-screen portfolio hero for motion designer Haldoren featuring a camera dive transition and case study previews." />
+  <title>Anastasia — Motion Design Portfolio</title>
+  <meta name="description" content="Interactive single-screen portfolio hero for motion designer Anastasia featuring a camera dive transition and case study previews." />
+  <meta property="og:title" content="Anastasia — Motion Design Portfolio" />
+  <meta property="og:description" content="Interactive single-screen portfolio hero for motion designer Anastasia featuring a camera dive transition and case study previews." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <script>document.documentElement.classList.add('js');</script>
@@ -138,7 +138,6 @@
     }
 
     .plate,
-    .cut,
     .caseplate {
       position: absolute;
       left: 0;
@@ -149,44 +148,6 @@
       pointer-events: none;
       user-select: none;
       -webkit-user-drag: none;
-    }
-
-    .plate {
-      top: -73.125px;
-      --o: 73.125px;
-      --ob: 73.125px;
-      transform-origin: 50% 50%;
-    }
-
-    .cut {
-      top: -73.125px;
-      z-index: 4;
-    }
-
-    .trans {
-      position: absolute;
-      inset: 0;
-      width: 1440px;
-      height: 810px;
-      object-fit: cover;
-      opacity: 0;
-      z-index: 6;
-      pointer-events: none;
-      --o: 0px;
-      --ob: 0px;
-    }
-
-    .caseplate {
-      top: -105.47px;
-      opacity: 0;
-      z-index: 7;
-      --o: 105.47px;
-      --ob: 40.78px;
-    }
-
-    .plate,
-    .trans,
-    .caseplate {
       filter: hue-rotate(60deg) saturate(1.12);
       -webkit-mask-image:
         linear-gradient(180deg,
@@ -214,6 +175,58 @@
           #000 calc(100% - var(--ms)),
           transparent 100%);
       mask-composite: intersect;
+    }
+
+    .plate {
+      top: -73.125px;
+      z-index: 1;
+      opacity: 0;
+      transition: opacity .25s ease;
+      --o: 73.125px;
+      --ob: 73.125px;
+      transform-origin: 50% 50%;
+    }
+
+    .caseplate {
+      top: -105.47px;
+      opacity: 0;
+      z-index: 7;
+      --o: 105.47px;
+      --ob: 40.78px;
+    }
+
+    .cut-stack {
+      position: absolute;
+      left: 238px;
+      top: 48px;
+      width: 1060px;
+      height: 762px;
+      overflow: hidden;
+      z-index: 4;
+      transform-origin: 330px 385px;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .cut-frame {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1060px;
+      height: 1325px;
+      object-fit: contain;
+      display: block;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+      filter: drop-shadow(0 18px 34px rgba(5, 18, 38, .28));
+    }
+
+    .cut-frame.is-active {
+      opacity: 1;
+      visibility: visible;
     }
 
     .wm {
@@ -313,10 +326,10 @@
       height: 112px;
       margin: 12px auto;
       border-radius: 6px;
-      background-color: #dfe4e1;
+      background-color: #dce7f3;
       background-repeat: no-repeat;
-      background-size: 471px 313px;
-      background-position: -212px -16px;
+      background-size: 512px 640px;
+      background-position: -208px -2px;
       box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06);
     }
 
@@ -845,7 +858,7 @@
       color: var(--ink);
       border-radius: calc(3 * var(--n));
       box-shadow: 0 calc(18 * var(--n)) calc(40 * var(--n)) rgba(0, 0, 0, .28);
-      padding: calc(26 * var(--n)) calc(40 * var(--n)) 0 calc(44 * var(--n));
+      padding: calc(26 * var(--n)) calc(42 * var(--n)) 0;
       transform-origin: 50% 0;
       opacity: 0;
       pointer-events: none;
@@ -876,6 +889,9 @@
       line-height: calc(52 * var(--n));
       letter-spacing: -.01em;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
       color: var(--ink);
     }
 
@@ -1115,7 +1131,7 @@
         transform: translateX(-50%);
         width: min(86vw, 360px);
         height: auto;
-        padding: 22px 34px 16px 36px;
+        padding: 22px 35px 16px;
         border-radius: 3px;
         box-shadow: 0 18px 40px rgba(0, 0, 0, .28);
       }
@@ -1227,9 +1243,9 @@
   </style>
 </head>
 <body>
-  <main class="stage" aria-label="Haldoren Portfolio">
+  <main class="stage" aria-label="Anastasia Portfolio">
     <div class="frame d-fade">
-      <img class="plate" alt="Haldoren in studio holding phone and laptop" draggable="false" />
+      <canvas class="plate" width="2048" height="1360" aria-hidden="true"></canvas>
       <svg class="wm pre" viewBox="0 0 1440 260" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id="wmGrad" x1="0" y1="0" x2="0" y2="1">
@@ -1238,9 +1254,15 @@
             <stop offset="1" stop-color="#cfe0f5" stop-opacity="0.28" />
           </linearGradient>
         </defs>
-        <text x="14" y="214" textLength="1412" lengthAdjust="spacingAndGlyphs" fill="url(#wmGrad)">HALDOREN</text>
+        <text x="14" y="214" textLength="1412" lengthAdjust="spacingAndGlyphs" fill="url(#wmGrad)">Anastasia</text>
       </svg>
-      <img class="cut" alt="" aria-hidden="true" draggable="false" />
+      <div class="cut-stack" aria-hidden="true">
+        <img class="cut-frame is-active" data-gaze="0" alt="Anastasia holding silver laptop" draggable="false" />
+        <img class="cut-frame" data-gaze="1" alt="" draggable="false" />
+        <img class="cut-frame" data-gaze="2" alt="" draggable="false" />
+        <img class="cut-frame" data-gaze="3" alt="" draggable="false" />
+        <img class="cut-frame" data-gaze="4" alt="" draggable="false" />
+      </div>
       <div class="badge pre">
         <img alt="Designer ID lanyard badge" draggable="false" />
         <div class="card">
@@ -1248,15 +1270,14 @@
           <div class="yr">2026</div>
           <div class="role">ART DIRECTOR // DESIGNER</div>
           <div class="ph"></div>
-          <div class="row"><span>NAME</span><b>E. HALDOREN</b></div>
-          <div class="row"><span>FOCUS</span><b>MOTION DESIGN</b></div>
-          <div class="row"><span>TG</span><b>@HALDOREN.MOTION</b></div>
-          <div class="row"><span>EMAIL</span><b>HI@HALDOREN.STUDIO</b></div>
+          <div class="row"><span>NAME</span><b>P. Anastasia</b></div>
+          <div class="row"><span>FOCUS</span><b>MINE DESIGN</b></div>
+          <div class="row"><span>TG</span><b>@Anastasia.MOTION</b></div>
+          <div class="row"><span>EMAIL</span><b>AP@Anastasia.STUDIO</b></div>
         </div>
         <div class="hit" aria-hidden="true"></div>
       </div>
       <div class="script pre" aria-hidden="true">motion-design</div>
-      <video class="trans" muted playsinline preload="auto"></video>
       <img class="caseplate" alt="Laptop display showcase" draggable="false" />
       <div class="screen">
         <div class="screen-stage"></div>
@@ -1276,7 +1297,7 @@
       <button type="button" class="tag t3 pre">Language · 中文</button>
       <a href="#discuss" class="tag t4 pre">專案洽談</a>
 
-      <button type="button" class="logo">HALDOREN</button>
+      <button type="button" class="logo">Anastasia</button>
 
       <svg class="m-only m-wm pre" viewBox="0 0 1440 240" preserveAspectRatio="none" aria-hidden="true">
         <defs>
@@ -1286,7 +1307,7 @@
             <stop offset="1" stop-color="#cfe0f5" stop-opacity="0.3" />
           </linearGradient>
         </defs>
-        <text x="10" y="210" textLength="1420" lengthAdjust="spacingAndGlyphs" fill="url(#mWmGrad)">HALDOREN</text>
+        <text x="10" y="210" textLength="1420" lengthAdjust="spacingAndGlyphs" fill="url(#mWmGrad)">Anastasia</text>
       </svg>
       <div class="m-only m-script pre" aria-hidden="true">motion-design</div>
       <div class="m-only m-badge" aria-hidden="true"></div>
