@@ -1,0 +1,263 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 128 && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isRootOwner() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'phoebe.pyf@gmail.com';
+    }
+
+    function isOwner() {
+      return isRootOwner() || (
+        isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/editors/$(request.auth.token.email.lower()))
+      );
+    }
+
+    function isValidLinkItem(item) {
+      return item is map
+        && item.keys().hasAll(['label', 'url'])
+        && item.keys().hasOnly(['label', 'url'])
+        && item.label is string
+        && item.label.size() >= 1
+        && item.label.size() <= 80
+        && item.url is string
+        && item.url.size() >= 1
+        && item.url.size() <= 600;
+    }
+
+    function isValidLinksList(links) {
+      return links is list
+        && links.size() <= 5
+        && (links.size() < 1 || isValidLinkItem(links[0]))
+        && (links.size() < 2 || isValidLinkItem(links[1]))
+        && (links.size() < 3 || isValidLinkItem(links[2]))
+        && (links.size() < 4 || isValidLinkItem(links[3]))
+        && (links.size() < 5 || isValidLinkItem(links[4]));
+    }
+
+    function isValidIdList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() < 1 || isValidId(arr[0]))
+        && (arr.size() < 2 || isValidId(arr[1]))
+        && (arr.size() < 3 || isValidId(arr[2]))
+        && (arr.size() < 4 || isValidId(arr[3]))
+        && (arr.size() < 5 || isValidId(arr[4]))
+        && (arr.size() < 6 || isValidId(arr[5]))
+        && (arr.size() < 7 || isValidId(arr[6]))
+        && (arr.size() < 8 || isValidId(arr[7]));
+    }
+
+    function isValidPortfolioCase(data, caseId) {
+      return data.keys().hasAll([
+          'id', 'title', 'row1', 'row2', 'row3', 'keyLabel', 'description',
+          'mediaType', 'videoUrl', 'youtubeUrl', 'youtubeId', 'youtubeThumb',
+          'imageAssetIds', 'fileAssetIds', 'links', 'published', 'sortOrder',
+          'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'row1', 'row2', 'row3', 'keyLabel', 'description',
+          'mediaType', 'videoUrl', 'youtubeUrl', 'youtubeId', 'youtubeThumb',
+          'imageAssetIds', 'fileAssetIds', 'links', 'published', 'sortOrder',
+          'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == caseId && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && data.row1 is string && data.row1.size() <= 48
+        && data.row2 is string && data.row2.size() <= 48
+        && data.row3 is string && data.row3.size() <= 24
+        && data.keyLabel is string && data.keyLabel.size() >= 1 && data.keyLabel.size() <= 48
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1200
+        && data.mediaType in ['video', 'image', 'youtube', 'file', 'link']
+        && data.videoUrl is string && data.videoUrl.size() <= 500
+        && data.youtubeUrl is string && data.youtubeUrl.size() <= 300
+        && data.youtubeId is string && data.youtubeId.size() <= 32
+        && data.youtubeThumb is string && data.youtubeThumb.size() <= 300
+        && isValidIdList(data.imageAssetIds, 8)
+        && isValidIdList(data.fileAssetIds, 6)
+        && isValidLinksList(data.links)
+        && data.published is bool
+        && data.sortOrder is number
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPortfolioAsset(data, assetId) {
+      return data.keys().hasAll([
+          'id', 'caseId', 'kind', 'name', 'mime', 'size',
+          'chunkCount', 'isPublic', 'ownerId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'caseId', 'kind', 'name', 'mime', 'size',
+          'chunkCount', 'isPublic', 'ownerId', 'createdAt'
+        ])
+        && data.id is string && data.id == assetId && isValidId(data.id)
+        && data.caseId is string && isValidId(data.caseId)
+        && data.kind in ['image', 'file']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.mime is string && data.mime.size() >= 1 && data.mime.size() <= 150
+        && data.size is number && data.size >= 1 && data.size <= 8388608
+        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 20
+        && data.isPublic is bool
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAssetChunk(data) {
+      return data.keys().hasAll(['index', 'data', 'isPublic', 'ownerId'])
+        && data.keys().hasOnly(['index', 'data', 'isPublic', 'ownerId'])
+        && data.index is number && data.index >= 0 && data.index <= 19
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 750000
+        && data.isPublic is bool
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128;
+    }
+
+    function isValidEditorDoc(data, emailId) {
+      return data.keys().hasAll(['email', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'addedBy', 'createdAt'])
+        && data.email is string && data.email == emailId && isValidEmailId(data.email)
+        && data.addedBy is string && data.addedBy == request.auth.uid && data.addedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['seeded', 'ownerId', 'updatedAt'])
+        && data.keys().hasOnly(['seeded', 'ownerId', 'updatedAt'])
+        && data.seeded is bool
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    // Connection health check
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // Root-owner-controlled upload/edit allowlist
+    match /editors/{emailId} {
+      allow get: if isValidEmailId(emailId) && (
+        isRootOwner() ||
+        (isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email.lower() == emailId)
+      );
+      allow list: if isRootOwner();
+      allow create: if isRootOwner()
+        && isValidEmailId(emailId)
+        && isValidEditorDoc(incoming(), emailId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isRootOwner() && isValidEmailId(emailId);
+    }
+
+    // Portfolio Cases
+    match /cases/{caseId} {
+      allow get: if isValidId(caseId) && (resource == null || existing().published == true || isOwner());
+      allow list: if existing().published == true || isOwner();
+
+      allow create: if isOwner()
+        && isValidId(caseId)
+        && isValidPortfolioCase(incoming(), caseId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner()
+        && isValidId(caseId)
+        && isValidPortfolioCase(incoming(), caseId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'row1', 'row2', 'row3', 'keyLabel', 'description',
+          'mediaType', 'videoUrl', 'youtubeUrl', 'youtubeId', 'youtubeThumb',
+          'imageAssetIds', 'fileAssetIds', 'links', 'published', 'sortOrder', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner() && isValidId(caseId);
+    }
+
+    // Portfolio Uploaded Assets (images & files metadata)
+    match /caseAssets/{assetId} {
+      allow get: if isValidId(assetId) && (resource == null || existing().isPublic == true || isOwner());
+      allow list: if existing().isPublic == true || isOwner();
+
+      allow create: if isOwner()
+        && isValidId(assetId)
+        && isValidPortfolioAsset(incoming(), assetId)
+        && incoming().createdAt == request.time;
+
+      allow update: if isOwner()
+        && isValidId(assetId)
+        && isValidPortfolioAsset(incoming(), assetId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().caseId == existing().caseId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isPublic']);
+
+      allow delete: if isOwner() && isValidId(assetId);
+
+      // Master Gate: Chunks inherit parent asset ownership & existence
+      match /chunks/{chunkId} {
+        allow get: if isValidId(assetId) && isValidId(chunkId) && (resource == null || existing().isPublic == true || isOwner());
+        allow list: if existing().isPublic == true || isOwner();
+
+        allow create: if isOwner()
+          && isValidId(assetId)
+          && isValidId(chunkId)
+          && isValidAssetChunk(incoming())
+          && exists(/databases/$(database)/documents/caseAssets/$(assetId))
+          && get(/databases/$(database)/documents/caseAssets/$(assetId)).data.ownerId == request.auth.uid;
+
+        allow update: if isOwner()
+          && isValidId(assetId)
+          && isValidId(chunkId)
+          && isValidAssetChunk(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().index == existing().index
+          && incoming().data == existing().data
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isPublic']);
+
+        allow delete: if isOwner() && isValidId(assetId) && isValidId(chunkId);
+      }
+    }
+
+    // Owner Settings
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isOwner();
+      allow create, update: if isOwner()
+        && isValidId(settingId)
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

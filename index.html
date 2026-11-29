@@ -41,10 +41,10 @@
     @property --ms { syntax: '<length>'; inherits: true; initial-value: 0px; }
 
     :root {
-      --green-900: #0b2f20;
-      --green-800: #11402c;
-      --green-700: #1a5a40;
-      --mint: #cfeee0;
+      --blue-900: #081d38;
+      --blue-800: #0f325c;
+      --blue-700: #164882;
+      --sky: #cfe5ff;
       --ink: #0d0f0e;
       --n: min(calc(100vw / 1440), calc(100vh / 900));
     }
@@ -65,7 +65,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: var(--green-900);
+      background: var(--blue-900);
       color: #fff;
       font-family: 'Inter Tight', system-ui, -apple-system, sans-serif;
       -webkit-font-smoothing: antialiased;
@@ -82,7 +82,7 @@
       position: fixed;
       inset: 0;
       overflow: hidden;
-      background: linear-gradient(180deg, #0c3523 0%, #14503a 45%, #9fd8bf 100%);
+      background: linear-gradient(180deg, #092242 0%, #13447a 45%, #8ec0f2 100%);
     }
 
     .frame {
@@ -187,6 +187,7 @@
     .plate,
     .trans,
     .caseplate {
+      filter: hue-rotate(60deg) saturate(1.12);
       -webkit-mask-image:
         linear-gradient(180deg,
           transparent calc(var(--o, 0px) + var(--m0)),
@@ -357,6 +358,18 @@
       pointer-events: none;
     }
 
+    body.is-case .screen {
+      pointer-events: auto;
+    }
+
+    .screen-stage {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
     .screen video {
       position: absolute;
       inset: 0;
@@ -365,6 +378,281 @@
       object-fit: contain;
       background: #000;
       opacity: 0;
+    }
+
+    .screen-cover-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+      display: block;
+    }
+
+    .screen-yt-wrap,
+    .screen-gallery {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      pointer-events: none;
+    }
+
+    .screen-img-loading {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #113563 0%, #061428 100%);
+      color: #cfe5ff;
+      font-family: 'Inter Tight', sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: .04em;
+    }
+
+    .screen-yt-play {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 10;
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 24px;
+      border-radius: 999px;
+      border: 0;
+      background: #fff;
+      color: var(--blue-900);
+      font-family: 'Inter Tight', sans-serif;
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: .04em;
+      cursor: pointer;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+      transition: transform .2s ease, background-color .2s ease;
+    }
+
+    .screen-yt-play svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .screen-yt-play:hover {
+      transform: translate(-50%, -50%) scale(1.06);
+      background: var(--sky);
+    }
+
+    .screen-yt-iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      z-index: 10;
+      pointer-events: auto;
+    }
+
+    .screen-gallery-bar {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      z-index: 10;
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(8, 29, 56, .88);
+      border: 1px solid rgba(255, 255, 255, .22);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .screen-gallery-bar button {
+      background: transparent;
+      border: 0;
+      color: #fff;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 4px;
+    }
+
+    .screen-detail-btn {
+      position: absolute;
+      right: 18px;
+      bottom: 18px;
+      z-index: 10;
+      pointer-events: auto;
+      border: 1px solid rgba(255, 255, 255, .28);
+      background: rgba(8, 29, 56, .9);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-family: 'Inter Tight', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .screen-detail-btn:hover {
+      background: #fff;
+      color: var(--blue-900);
+    }
+
+    .screen-expand-btn {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      z-index: 15;
+      pointer-events: auto;
+      width: 46px;
+      height: 46px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, .24);
+      background: rgba(8, 22, 42, .72);
+      color: #fff;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, .38);
+      transition: transform .18s cubic-bezier(.16, 1, .3, 1), background-color .18s ease, border-color .18s ease;
+    }
+
+    .screen-expand-btn svg {
+      width: 24px;
+      height: 24px;
+      display: block;
+    }
+
+    .screen-expand-btn:hover {
+      transform: scale(1.08);
+      background: rgba(15, 50, 92, .92);
+      border-color: rgba(255, 255, 255, .55);
+    }
+
+    .screen-expand-btn:active {
+      transform: scale(0.95);
+    }
+
+    .screen.is-yt-playing .screen-expand-btn {
+      display: none;
+    }
+
+    @media (max-width: 820px) {
+      .screen-expand-btn {
+        right: 18px;
+        bottom: 18px;
+        width: 58px;
+        height: 58px;
+        border-radius: 14px;
+      }
+
+      .screen-expand-btn svg {
+        width: 32px;
+        height: 32px;
+      }
+    }
+
+    .screen-doc-board {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 46px 56px;
+      background: radial-gradient(circle at 20% 20%, #143f73 0%, #071931 100%);
+      color: #fff;
+    }
+
+    .screen-doc-head .screen-doc-kicker {
+      font-size: 15px;
+      font-weight: 700;
+      color: #9ac6f8;
+      letter-spacing: .04em;
+    }
+
+    .screen-doc-head h3 {
+      margin: 6px 0 22px;
+      font-family: 'Anton', sans-serif;
+      font-weight: 400;
+      font-size: 48px;
+      line-height: 1;
+      letter-spacing: -.01em;
+    }
+
+    .screen-doc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 330px;
+      overflow-y: auto;
+    }
+
+    .screen-doc-item,
+    .screen-link-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, .08);
+      border: 1px solid rgba(255, 255, 255, .14);
+      color: #fff;
+      text-decoration: none;
+    }
+
+    .screen-doc-item .ext,
+    .screen-link-item .ext {
+      padding: 4px 10px;
+      border-radius: 4px;
+      background: #cfe5ff;
+      color: #081d38;
+      font-size: 12px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .screen-doc-item .fname,
+    .screen-link-item .fname {
+      flex: 1;
+      font-size: 16px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .screen-doc-item .fsize,
+    .screen-link-item .fsize {
+      font-size: 13px;
+      color: rgba(255, 255, 255, .65);
+      flex-shrink: 0;
+    }
+
+    .screen-doc-item button {
+      border: 0;
+      border-radius: 6px;
+      background: #fff;
+      color: #081d38;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
     }
 
     .screen::after {
@@ -387,17 +675,37 @@
 
     .screen-hit {
       position: absolute;
-      left: 272.8px;
-      top: 102.7px;
-      width: 894.4px;
-      height: 604.7px;
-      z-index: 9;
+      inset: 0;
+      z-index: 3;
       cursor: pointer;
       display: none;
     }
 
     body.is-case .screen-hit {
       display: block;
+    }
+
+    .desc-extra {
+      margin-top: calc(14 * var(--n));
+    }
+
+    .desc-open-btn {
+      pointer-events: auto;
+      border: 1px solid rgba(255, 255, 255, .32);
+      background: rgba(8, 29, 56, .6);
+      color: #fff;
+      padding: calc(6 * var(--n)) calc(11 * var(--n));
+      border-radius: calc(4 * var(--n));
+      font-family: 'Inter Tight', sans-serif;
+      font-size: calc(11.5 * var(--n));
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color .2s ease, color .2s ease;
+    }
+
+    .desc-open-btn:hover {
+      background: #fff;
+      color: var(--blue-900);
     }
 
     /* Viewport-pinned UI */
@@ -547,7 +855,7 @@
       width: calc(21 * var(--n));
       height: calc(21 * var(--n));
       border-radius: 50%;
-      background: var(--green-800);
+      background: var(--blue-800);
       box-shadow: inset 0 calc(2 * var(--n)) calc(3 * var(--n)) rgba(0, 0, 0, .35);
     }
 
@@ -665,7 +973,7 @@
 
     .nav-case.next .c {
       background: #fff;
-      color: var(--green-800);
+      color: var(--blue-800);
       border-color: transparent;
     }
 
@@ -674,7 +982,7 @@
     }
 
     .nav-case.next:hover .c {
-      background: var(--mint);
+      background: var(--sky);
     }
 
     .nav-case .lbl {
@@ -693,14 +1001,14 @@
 
     @media (max-width: 820px) {
       .stage {
-        background: #0b3b2a;
+        background: #082445;
       }
 
       .stage::before {
         content: "";
         position: absolute;
         inset: 0;
-        background: linear-gradient(180deg, #1b4a34 0%, #1b4a34 55%, #2f6a50 80%, #7fb79d 100%);
+        background: linear-gradient(180deg, #103563 0%, #103563 55%, #235896 80%, #7cb2e8 100%);
         opacity: 0;
         transition: opacity 1.6s cubic-bezier(.65, 0, .35, 1);
         pointer-events: none;
@@ -920,8 +1228,8 @@
         <defs>
           <linearGradient id="wmGrad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
-            <stop offset="0.5" stop-color="#f1f5f3" stop-opacity="0.9" />
-            <stop offset="1" stop-color="#d7e6de" stop-opacity="0.28" />
+            <stop offset="0.5" stop-color="#eef4fb" stop-opacity="0.9" />
+            <stop offset="1" stop-color="#cfe0f5" stop-opacity="0.28" />
           </linearGradient>
         </defs>
         <text x="14" y="214" textLength="1412" lengthAdjust="spacingAndGlyphs" fill="url(#wmGrad)">HALDOREN</text>
@@ -945,19 +1253,22 @@
       <video class="trans" muted playsinline preload="auto"></video>
       <img class="caseplate" alt="Laptop display showcase" draggable="false" />
       <div class="screen">
-        <video class="case-vid" crossorigin="anonymous" muted loop playsinline preload="none"></video>
-        <video class="case-vid" crossorigin="anonymous" muted loop playsinline preload="none"></video>
-        <video class="case-vid" crossorigin="anonymous" muted loop playsinline preload="none"></video>
+        <div class="screen-stage"></div>
+        <div class="screen-hit" role="button" tabindex="0" aria-label="Next case"></div>
+        <button type="button" class="screen-expand-btn" aria-label="全螢幕檢視" title="全螢幕檢視">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
+          </svg>
+        </button>
         <div class="flash"></div>
       </div>
-      <div class="screen-hit" role="button" tabindex="0" aria-label="Next case"></div>
     </div>
 
     <div class="ui">
-      <button type="button" class="tag t1 pre">my studio</button>
-      <button type="button" class="tag t2 pre">portfolio</button>
-      <a href="#contacts" class="tag t3 pre">contacts</a>
-      <a href="#discuss" class="tag t4 pre">discuss a project</a>
+      <button type="button" class="tag t1 pre">我的工作室</button>
+      <button type="button" class="tag t2 pre">作品集</button>
+      <button type="button" class="tag t3 pre">Language · 中文</button>
+      <a href="#discuss" class="tag t4 pre">專案洽談</a>
 
       <button type="button" class="logo">HALDOREN</button>
 
@@ -965,8 +1276,8 @@
         <defs>
           <linearGradient id="mWmGrad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
-            <stop offset="0.5" stop-color="#f1f5f3" stop-opacity="0.9" />
-            <stop offset="1" stop-color="#d7e6de" stop-opacity="0.3" />
+            <stop offset="0.5" stop-color="#eef4fb" stop-opacity="0.9" />
+            <stop offset="1" stop-color="#cfe0f5" stop-opacity="0.3" />
           </linearGradient>
         </defs>
         <text x="10" y="210" textLength="1420" lengthAdjust="spacingAndGlyphs" fill="url(#mWmGrad)">HALDOREN</text>
@@ -991,6 +1302,7 @@
         <div class="k"></div>
         <p class="txt"></p>
         <div class="num"></div>
+        <div class="desc-extra"></div>
       </div>
 
       <button type="button" class="nav-case prev" aria-label="Previous case">
@@ -999,7 +1311,7 @@
             <path d="M19 12H5M11 6l-6 6 6 6" />
           </svg>
         </span>
-        <span class="lbl">previous <br>case</span>
+        <span class="lbl">上一個 <br>作品</span>
       </button>
 
       <button type="button" class="nav-case next" aria-label="Next case">
@@ -1008,857 +1320,17 @@
             <path d="M5 12h14M13 6l6 6-6 6" />
           </svg>
         </span>
-        <span class="lbl">next <br>case</span>
+        <span class="lbl">下一個 <br>作品</span>
       </button>
 
       <div class="hint pre">
         <span class="line"><i></i></span>
-        <span>scroll into the work</span>
+        <span class="hint-txt">向下滾動探索作品</span>
       </div>
     </div>
   </main>
 
-  <script>
-    (() => {
-      const HX = u => 'https://images.higgs.ai/?default=1&output=webp&url=' + encodeURIComponent(u) + '&w=2048&q=85';
-      const CF = 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/';
-      const R2 = 'https://pub-86dc5b5484314368ac5436a674b0d919.r2.dev/aaaf/';
-
-      const ASSETS = {
-        plate: HX(CF + 'hf_20261111_001031_a09dc558-2c69-4e05-83a4-5f01ebdd1363.png'),
-        casePlate: HX(CF + 'hf_20261111_001031_4a7c3fd9-2168-4219-9736-096a17bbb0e2.png'),
-        cut: HX(CF + 'hf_20261111_001143_ec356b1a-50a2-4b50-82fc-e346c914a406.png'),
-        badge: 'https://images.higgs.ai/?default=1&output=webp&url=' + encodeURIComponent(CF + 'hf_20261111_001143_65c037e6-0768-4b12-9f17-17be132ce16b.png') + '&w=1200&q=85',
-        trans: CF + 'hf_20261111_001144_2b054228-95af-41d5-922d-b02979fe485b.mp4'
-      };
-
-      const CASES = [
-        {
-          src: R2 + 'vell-lookbook.mp4',
-          title: 'VELL LOOKBOOK',
-          rows: ['STUDIO VELL', 'E-COMMERCE', '2026'],
-          key: '// vell lookbook',
-          text: '— a runway lookbook where every look steps forward on scroll and the cart follows along.'
-        },
-        {
-          src: R2 + 'vasari-vhs-hero.mp4',
-          title: 'VASARI SHELF',
-          rows: ['VASARI ARCHIVE', 'PORTFOLIO', '2026'],
-          key: '// vasari shelf',
-          text: '— a director’s archive told as a shelf of tapes: pull one out and its story plays.'
-        },
-        {
-          src: R2 + 'living-portrait-hero.mp4',
-          title: 'MINA PORTRAIT',
-          rows: ['MINA 3D', 'PERSONAL SITE', '2025'],
-          key: '// mina portrait',
-          text: '— a 3D creator’s homepage where the portrait follows your cursor and pulls faces.'
-        }
-      ];
-
-      const $ = s => document.querySelector(s);
-      const $$ = s => Array.from(document.querySelectorAll(s));
-
-      const stage = $('.stage');
-      const frame = $('.frame');
-      const plate = $('.plate');
-      const cut = $('.cut');
-      const caseplate = $('.caseplate');
-      const trans = $('.trans');
-      const wm = $('.frame .wm');
-      const scriptEl = $('.frame .script');
-      const badge = $('.frame .badge');
-      const hit = $('.frame .badge .hit');
-      const screenEl = $('.screen');
-      const screenHit = $('.screen-hit');
-      const flashEl = $('.screen .flash');
-      const vids = $$('.screen .case-vid');
-
-      const tags = $$('.tag');
-      const logo = $('.logo');
-      const hint = $('.hint');
-      const mWm = $('.m-wm');
-      const mScript = $('.m-script');
-      const mBadgeWrap = $('.m-badge');
-
-      const ticket = $('.ticket');
-      const ticketTitle = $('.ticket .t-title');
-      const ticketRows = $$('.ticket .rows > div');
-      const desc = $('.desc');
-      const descKey = $('.desc .k');
-      const descTxt = $('.desc .txt');
-      const descNum = $('.desc .num');
-      const descChildren = [descKey, descTxt, descNum];
-      const prevBtn = $('.nav-case.prev');
-      const nextBtn = $('.nav-case.next');
-
-      // Hydrate asset URLs
-      plate.src = ASSETS.plate;
-      cut.src = ASSETS.cut;
-      caseplate.src = ASSETS.casePlate;
-      badge.querySelector('img').src = ASSETS.badge;
-      badge.querySelector('.ph').style.backgroundImage = `url("${ASSETS.cut}")`;
-      vids.forEach((v, i) => {
-        v.src = CASES[i].src;
-      });
-
-      // Clone badge for mobile UI layer
-      const mBadge = badge.cloneNode(true);
-      mBadgeWrap.appendChild(mBadge);
-
-      const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-      let RM = rmQuery.matches;
-      rmQuery.addEventListener?.('change', e => {
-        RM = e.matches;
-        if (RM) stopSway();
-        else if (mode === 'hero') startSway();
-      });
-
-      const d = ms => (RM ? 0 : ms);
-      const wait = ms => new Promise(r => setTimeout(r, ms));
-      const nextFrame = () => new Promise(r => requestAnimationFrame(r));
-
-      let mode = 'hero';
-      let idx = 0;
-      let busy = false;
-      let transReady = false;
-      const preloaded = [false, false, false];
-      const swayAnims = [];
-      let swingAnim = null;
-      const activeAnims = new WeakMap();
-
-      function runAnim(el, keyframes, opts) {
-        const prev = activeAnims.get(el);
-        if (prev) {
-          try { prev.cancel(); } catch (_) {}
-        }
-        const anim = el.animate(keyframes, opts);
-        activeAnims.set(el, anim);
-        return anim;
-      }
-
-      function clearAnim(el) {
-        const prev = activeAnims.get(el);
-        if (prev) {
-          try { prev.cancel(); } catch (_) {}
-          activeAnims.delete(el);
-        }
-      }
-
-      // Fetch transition video as Blob so single-keyframe Kling clip never stalls on seek
-      trans.addEventListener('loadeddata', () => {
-        transReady = true;
-      }, { once: true });
-
-      fetch(ASSETS.trans)
-        .then(r => {
-          if (!r.ok) throw new Error('fetch failed');
-          return r.blob();
-        })
-        .then(blob => {
-          trans.src = URL.createObjectURL(blob);
-          trans.load();
-        })
-        .catch(() => {
-          trans.src = ASSETS.trans;
-          trans.load();
-        });
-
-      function pose(m) {
-        const W = window.innerWidth;
-        const H = window.innerHeight;
-        const mob = W <= 820;
-
-        if (mob) {
-          if (m === 'hero') {
-            const s = Math.min(W / 650, (0.62 * H) / 810);
-            return { s, x: W / 2 - 805 * s, y: H - 790 * s, mob: true };
-          }
-          const navH = 0.022 * H + 42 + 22;
-          const th = ticket.offsetHeight || 150;
-          const dh = desc.offsetHeight || 60;
-          const uiBottom = 62 + th + 18 + Math.max(60, dh) + 14;
-          const s = Math.min((W - 28) / 905, Math.max(0.2, (H - navH - uiBottom) / (762 - 95)));
-          return { s, x: W / 2 - 720 * s, y: H - navH - 762 * s, mob: true, th };
-        }
-
-        const cover = Math.max(W / 1440, H / 810);
-        const u = Math.min(W / 1440, H / 900);
-        if (m === 'hero') {
-          return { s: cover, x: (W - 1440 * cover) / 2, y: 0, mob: false };
-        }
-
-        const top = 66 * u;
-        const fit = (H - top - 28 * u) / (762 - 79);
-        let s, y;
-        if (fit >= cover) {
-          s = cover;
-          y = Math.min(0, Math.max(H - 810 * s, top - 79 * s));
-        } else {
-          s = fit;
-          y = top - 79 * fit;
-        }
-        return { s, x: (W - 1440 * s) / 2, y, mob: false };
-      }
-
-      function fitHero(p) {
-        const W = window.innerWidth;
-        const H = window.innerHeight;
-        const { s, x, y } = p;
-        const vl = Math.max(0, -x / s);
-        const vr = Math.min(1440, (W - x) / s);
-        const pad = 18 / s;
-
-        wm.style.left = (vl + 0.6 * pad) + 'px';
-        wm.style.width = (vr - vl - 1.2 * pad) + 'px';
-
-        const bLeft = Math.min(986, vr - pad - 417);
-        const vb = Math.min(810, (H - y) / s);
-        const bTop = Math.min(-165, vb - 56 / s - 935);
-        badge.style.left = bLeft + 'px';
-        badge.style.top = bTop + 'px';
-
-        scriptEl.style.left = (vl + pad + 70) + 'px';
-      }
-
-      function place(m) {
-        const p = pose(m);
-        frame.style.transform = `translate(${p.x}px, ${p.y}px) scale(${p.s})`;
-        frame.classList.toggle('d-fade', !p.mob);
-        frame.classList.toggle('m-fade', p.mob);
-        frame.classList.toggle('m-case', m === 'case');
-        stage.classList.toggle('m-case', m === 'case');
-
-        if (!p.mob && m === 'hero') {
-          fitHero(p);
-        }
-
-        if (p.mob) {
-          const mbw = mBadgeWrap.offsetWidth || (0.27 * window.innerWidth);
-          document.documentElement.style.setProperty('--mbs', (mbw / 582).toFixed(6));
-          if (m === 'case') {
-            document.documentElement.style.setProperty('--th', (p.th || ticket.offsetHeight) + 'px');
-          }
-        }
-      }
-
-      function stopSway() {
-        while (swayAnims.length) {
-          const a = swayAnims.pop();
-          try { a.cancel(); } catch (_) {}
-        }
-      }
-
-      function startSway() {
-        stopSway();
-        if (RM || mode !== 'hero') return;
-        [badge, mBadge].forEach(el => {
-          const a = el.animate(
-            [{ transform: 'rotate(-1.1deg)' }, { transform: 'rotate(1.1deg)' }],
-            { duration: 3200, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' }
-          );
-          swayAnims.push(a);
-        });
-      }
-
-      hit.addEventListener('pointerenter', () => {
-        if (RM || mode !== 'hero' || busy) return;
-        if (swingAnim) {
-          try { swingAnim.cancel(); } catch (_) {}
-        }
-        swingAnim = badge.animate(
-          [
-            { transform: 'rotate(0deg)', offset: 0 },
-            { transform: 'rotate(-6deg)', offset: 0.25 },
-            { transform: 'rotate(4deg)', offset: 0.52 },
-            { transform: 'rotate(-2deg)', offset: 0.78 },
-            { transform: 'rotate(0deg)', offset: 1 }
-          ],
-          { duration: 1400, easing: 'ease-out', composite: 'add' }
-        );
-      });
-
-      function fillCase(i) {
-        const c = CASES[i];
-        ticketTitle.textContent = c.title;
-        c.rows.forEach((txt, r) => {
-          if (ticketRows[r]) ticketRows[r].textContent = txt;
-        });
-        descKey.textContent = c.key;
-        descTxt.textContent = c.text;
-        descNum.textContent = String(i + 1).padStart(2, '0') + ' / ' + String(CASES.length).padStart(2, '0');
-        prevBtn.classList.toggle('dim', i === 0);
-      }
-
-      function preloadVid(i) {
-        if (preloaded[i]) return;
-        preloaded[i] = true;
-        const v = vids[i];
-        v.preload = 'auto';
-        v.load();
-      }
-
-      function playOnly(i) {
-        vids.forEach((v, k) => {
-          if (k === i) {
-            v.currentTime = 0;
-            v.style.opacity = '1';
-            v.play().catch(() => {});
-          } else {
-            v.pause();
-            v.style.opacity = '0';
-          }
-        });
-      }
-
-      function caseIn(i, first) {
-        fillCase(i);
-        runAnim(
-          ticket,
-          [
-            { opacity: 0, transform: 'translateY(-60px) rotate(-6deg)', offset: 0 },
-            { opacity: 1, transform: 'translateY(6px) rotate(1.2deg)', offset: 0.7 },
-            { opacity: 1, transform: 'none', offset: 1 }
-          ],
-          {
-            duration: d(800),
-            delay: first ? d(150) : 0,
-            easing: 'cubic-bezier(.2,.8,.2,1)',
-            fill: 'forwards'
-          }
-        );
-
-        descChildren.forEach((el, k) => {
-          runAnim(
-            el,
-            [
-              { opacity: 0, transform: 'translateY(14px)' },
-              { opacity: 1, transform: 'none' }
-            ],
-            {
-              duration: d(600),
-              delay: d((first ? 250 : 80) + k * 70),
-              easing: 'cubic-bezier(.2,.8,.2,1)',
-              fill: 'forwards'
-            }
-          );
-        });
-      }
-
-      function caseOut() {
-        runAnim(
-          ticket,
-          [
-            { opacity: 1, transform: 'none' },
-            { opacity: 0, transform: 'translateY(-40px) rotate(4deg)' }
-          ],
-          {
-            duration: d(380),
-            easing: 'cubic-bezier(.5,0,.75,0)',
-            fill: 'forwards'
-          }
-        );
-
-        descChildren.forEach((el, k) => {
-          runAnim(
-            el,
-            [
-              { opacity: 1, transform: 'none' },
-              { opacity: 0, transform: 'translateY(-10px)' }
-            ],
-            {
-              duration: d(300),
-              delay: d(k * 40),
-              easing: 'cubic-bezier(.5,0,.75,0)',
-              fill: 'forwards'
-            }
-          );
-        });
-      }
-
-      function heroOut() {
-        stopSway();
-        if (swingAnim) {
-          try { swingAnim.cancel(); } catch (_) {}
-          swingAnim = null;
-        }
-        [wm, mWm].forEach(el => {
-          runAnim(
-            el,
-            [
-              { opacity: 1, transform: 'none' },
-              { opacity: 0, transform: 'translateY(-40px)' }
-            ],
-            { duration: d(380), easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }
-          );
-        });
-        [scriptEl, mScript].forEach(el => {
-          runAnim(
-            el,
-            [{ opacity: 1 }, { opacity: 0 }],
-            { duration: d(380), easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }
-          );
-        });
-        [badge, mBadge].forEach(el => {
-          runAnim(
-            el,
-            [
-              { opacity: 1, transform: 'none' },
-              { opacity: 0, transform: 'translateY(-110%) rotate(-6deg)' }
-            ],
-            { duration: d(380), easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }
-          );
-        });
-      }
-
-      function heroIn() {
-        [wm, mWm].forEach(el => {
-          runAnim(
-            el,
-            [
-              { opacity: 0, transform: 'translateY(40px)' },
-              { opacity: 1, transform: 'none' }
-            ],
-            { duration: d(700), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
-          );
-        });
-        [scriptEl, mScript].forEach(el => {
-          runAnim(
-            el,
-            [
-              { opacity: 0, clipPath: 'inset(0 100% 0 0)' },
-              { opacity: 1, clipPath: 'inset(0)' }
-            ],
-            { duration: d(700), delay: d(250), easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' }
-          );
-        });
-        [badge, mBadge].forEach((el, idxBadge) => {
-          const anim = runAnim(
-            el,
-            [
-              { opacity: 0, transform: 'translateY(-110%) rotate(6deg)', offset: 0 },
-              { opacity: 1, transform: 'translateY(0) rotate(-2deg)', offset: 0.7 },
-              { opacity: 1, transform: 'rotate(0deg)', offset: 1 }
-            ],
-            { duration: d(1100), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
-          );
-          if (idxBadge === 0) {
-            anim.onfinish = () => {
-              clearAnim(badge);
-              clearAnim(mBadge);
-              startSway();
-            };
-          }
-        });
-      }
-
-      async function arriveCase(first) {
-        mode = 'case';
-        idx = 0;
-        document.body.classList.add('is-case');
-
-        plate.style.visibility = 'hidden';
-        clearAnim(cut);
-        cut.style.opacity = '0';
-        clearAnim(screenEl);
-        screenEl.style.opacity = '1';
-
-        if (!RM) {
-          flashEl.animate(
-            [{ opacity: 0 }, { opacity: 0.55 }, { opacity: 0 }],
-            { duration: 600, easing: 'ease-out' }
-          );
-        }
-
-        playOnly(0);
-        runAnim(
-          vids[0],
-          [
-            { opacity: 0, transform: 'scale(1.06)' },
-            { opacity: 1, transform: 'scale(1)' }
-          ],
-          { duration: d(700), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
-        );
-
-        caseIn(0, first);
-        if (window.innerWidth <= 820) place('case');
-        preloadVid(1);
-
-        await wait(d(700));
-        busy = false;
-        document.body.classList.remove('busy');
-        frame.classList.remove('glide');
-      }
-
-      async function toCase() {
-        if (busy || mode === 'case') return;
-        busy = true;
-        document.body.classList.add('busy');
-
-        heroOut();
-        await wait(d(330));
-
-        fillCase(0);
-
-        if (RM || !transReady) {
-          if (!RM) {
-            frame.style.setProperty('--glide', '1.2s');
-            frame.classList.add('glide');
-          } else {
-            frame.classList.remove('glide');
-          }
-          place('case');
-          plate.style.visibility = 'hidden';
-          clearAnim(cut);
-          cut.style.opacity = '0';
-          if (RM) {
-            caseplate.style.opacity = '1';
-          } else {
-            runAnim(
-              caseplate,
-              [{ opacity: 0 }, { opacity: 1 }],
-              { duration: 500, easing: 'ease-out', fill: 'forwards' }
-            );
-            await wait(500);
-          }
-          await arriveCase(true);
-          return;
-        }
-
-        trans.currentTime = 0;
-        trans.style.opacity = '1';
-        await nextFrame();
-        await nextFrame();
-
-        plate.style.visibility = 'hidden';
-        runAnim(
-          cut,
-          [{ opacity: 1 }, { opacity: 0 }],
-          { duration: 260, easing: 'ease-out', fill: 'forwards' }
-        );
-
-        frame.style.setProperty('--glide', '1.6s');
-        frame.classList.add('glide');
-        place('case');
-
-        try {
-          await trans.play();
-        } catch (_) {}
-
-        await new Promise(resolve => {
-          let done = false;
-          const finish = () => {
-            if (done) return;
-            done = true;
-            resolve();
-          };
-          trans.addEventListener('ended', finish, { once: true });
-          const tick = () => {
-            if (done) return;
-            const dur = trans.duration || 5.04;
-            const p = trans.currentTime / dur;
-            if (trans.ended || p >= 0.995) {
-              finish();
-              return;
-            }
-            trans.playbackRate = Math.max(1.2, 1.8 + 2.4 * Math.sin(Math.PI * Math.min(p * 1.08, 1)));
-            requestAnimationFrame(tick);
-          };
-          requestAnimationFrame(tick);
-          setTimeout(finish, 3200);
-        });
-
-        trans.pause();
-        clearAnim(caseplate);
-        caseplate.style.opacity = '1';
-        trans.style.opacity = '0';
-
-        await arriveCase(true);
-      }
-
-      async function swapTo(n) {
-        if (busy || mode !== 'case') return;
-        busy = true;
-        document.body.classList.add('busy');
-
-        const oldIdx = idx;
-        idx = n;
-
-        caseOut();
-        runAnim(
-          vids[oldIdx],
-          [{ opacity: 1 }, { opacity: 0 }],
-          { duration: d(350), easing: 'ease-out', fill: 'forwards' }
-        );
-
-        await wait(d(380));
-        vids[oldIdx].pause();
-
-        if (!RM) {
-          flashEl.animate(
-            [{ opacity: 0 }, { opacity: 0.35 }, { opacity: 0 }],
-            { duration: 420, easing: 'ease-out' }
-          );
-        }
-
-        playOnly(n);
-        runAnim(
-          vids[n],
-          [
-            { opacity: 0, transform: 'scale(1.04)' },
-            { opacity: 1, transform: 'scale(1)' }
-          ],
-          { duration: d(500), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
-        );
-
-        caseIn(n, false);
-        if (window.innerWidth <= 820) place('case');
-        preloadVid((n + 1) % CASES.length);
-
-        await wait(d(520));
-        busy = false;
-        document.body.classList.remove('busy');
-      }
-
-      async function toHero() {
-        if (busy || mode !== 'case') return;
-        busy = true;
-        document.body.classList.add('busy');
-
-        caseOut();
-        vids.forEach(v => v.pause());
-        runAnim(
-          screenEl,
-          [{ opacity: 1 }, { opacity: 0 }],
-          { duration: d(300), easing: 'ease-out', fill: 'forwards' }
-        );
-
-        mode = 'hero';
-        document.body.classList.remove('is-case');
-
-        frame.style.setProperty('--glide', '.9s');
-        if (!RM) frame.classList.add('glide');
-        place('hero');
-
-        plate.style.visibility = 'visible';
-        clearAnim(cut);
-        runAnim(
-          cut,
-          [{ opacity: 0 }, { opacity: 1 }],
-          { duration: d(700), delay: d(150), easing: 'ease-out', fill: 'forwards' }
-        );
-
-        clearAnim(caseplate);
-        runAnim(
-          caseplate,
-          [
-            { opacity: 1, filter: 'blur(0px)' },
-            { opacity: 0, filter: 'blur(12px)' }
-          ],
-          { duration: d(800), easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }
-        );
-
-        runAnim(
-          plate,
-          [
-            { transform: 'scale(1.12)', filter: 'blur(8px)' },
-            { transform: 'scale(1)', filter: 'blur(0px)' }
-          ],
-          { duration: d(900), easing: 'cubic-bezier(.2,.8,.2,1)' }
-        );
-
-        await wait(d(250));
-        heroIn();
-
-        await wait(d(750));
-        clearAnim(caseplate);
-        caseplate.style.opacity = '0';
-        clearAnim(cut);
-        cut.style.opacity = '1';
-        clearAnim(screenEl);
-        screenEl.style.opacity = '0';
-
-        busy = false;
-        document.body.classList.remove('busy');
-        frame.classList.remove('glide');
-      }
-
-      function goNext() {
-        if (mode === 'hero') toCase();
-        else swapTo((idx + 1) % CASES.length);
-      }
-
-      function goPrev() {
-        if (mode === 'case') {
-          if (idx === 0) toHero();
-          else swapTo(idx - 1);
-        }
-      }
-
-      // Entrance sequence (runs once)
-      function startEntrance() {
-        if (document.documentElement.dataset.in) return;
-        document.documentElement.dataset.in = '1';
-
-        const preEls = $$('.pre');
-        if (RM) {
-          preEls.forEach(el => el.classList.remove('pre'));
-          return;
-        }
-
-        requestAnimationFrame(() => {
-          preEls.forEach(el => el.classList.remove('pre'));
-
-          tags.forEach((el, i) => {
-            const a = el.animate(
-              [
-                { opacity: 0, transform: 'translateY(-40px) rotate(-4deg)' },
-                { opacity: 1, transform: 'none' }
-              ],
-              { duration: 700, delay: 120 + i * 80, easing: 'cubic-bezier(.3,1.5,.5,1)', fill: 'both' }
-            );
-            a.onfinish = () => a.cancel();
-          });
-
-          [wm, mWm].forEach(el => {
-            const a = el.animate(
-              [
-                { opacity: 0, transform: 'translateY(60px)', clipPath: 'inset(100% 0 0 0)' },
-                { opacity: 1, transform: 'none', clipPath: 'inset(0)' }
-              ],
-              { duration: 1100, delay: 260, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }
-            );
-            a.onfinish = () => a.cancel();
-          });
-
-          [scriptEl, mScript].forEach(el => {
-            const a = el.animate(
-              [
-                { opacity: 0, clipPath: 'inset(0 100% 0 0)' },
-                { opacity: 1, clipPath: 'inset(0)' }
-              ],
-              { duration: 900, delay: 1050, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'both' }
-            );
-            a.onfinish = () => a.cancel();
-          });
-
-          [badge, mBadge].forEach((el, i) => {
-            const a = el.animate(
-              [
-                { opacity: 0, transform: 'translateY(-120%) rotate(8deg)', offset: 0 },
-                { opacity: 1, transform: 'translateY(0) rotate(-3deg)', offset: 0.6 },
-                { opacity: 1, transform: 'translateY(0) rotate(1.6deg)', offset: 0.8 },
-                { opacity: 1, transform: 'translateY(0) rotate(0deg)', offset: 1 }
-              ],
-              { duration: 1500, delay: 700, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }
-            );
-            a.onfinish = () => {
-              a.cancel();
-              if (i === 0) startSway();
-            };
-          });
-
-          const ha = hint.animate(
-            [{ opacity: 0 }, { opacity: 0.85 }],
-            { duration: 600, delay: 1800, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }
-          );
-          ha.onfinish = () => ha.cancel();
-        });
-      }
-
-      // Interactions
-      $('.tag.t1').addEventListener('click', () => toHero());
-      $('.tag.t2').addEventListener('click', () => toCase());
-      $('.tag.t3').addEventListener('click', e => e.preventDefault());
-      $('.tag.t4').addEventListener('click', e => e.preventDefault());
-      logo.addEventListener('click', () => toHero());
-      prevBtn.addEventListener('click', () => goPrev());
-      nextBtn.addEventListener('click', () => goNext());
-      screenHit.addEventListener('click', () => goNext());
-      screenHit.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          goNext();
-        }
-      });
-
-      let wheelLock = 0;
-      window.addEventListener('wheel', e => {
-        e.preventDefault();
-        const now = performance.now();
-        if (busy || now < wheelLock) return;
-        if (Math.abs(e.deltaY) < 18) return;
-        wheelLock = now + 900;
-        if (e.deltaY > 0) goNext();
-        else goPrev();
-      }, { passive: false });
-
-      let tx = 0, ty = 0, tActive = false;
-      window.addEventListener('touchstart', e => {
-        if (e.touches.length !== 1) return;
-        tx = e.touches[0].clientX;
-        ty = e.touches[0].clientY;
-        tActive = true;
-      }, { passive: true });
-
-      window.addEventListener('touchmove', e => {
-        e.preventDefault();
-      }, { passive: false });
-
-      window.addEventListener('touchend', e => {
-        if (!tActive || busy) return;
-        tActive = false;
-        const t = e.changedTouches[0];
-        const dx = t.clientX - tx;
-        const dy = t.clientY - ty;
-        if (Math.abs(dy) >= 40 && Math.abs(dy) >= Math.abs(dx)) {
-          if (dy < 0) goNext();
-          else goPrev();
-        } else if (mode === 'case' && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) {
-          if (dx < 0) goNext();
-          else goPrev();
-        }
-      }, { passive: true });
-
-      window.addEventListener('keydown', e => {
-        if (busy) return;
-        const k = e.key;
-        if (k === 'ArrowDown' || k === 'PageDown' || k === ' ') {
-          e.preventDefault();
-          goNext();
-        } else if (k === 'ArrowRight' && mode === 'case') {
-          e.preventDefault();
-          goNext();
-        } else if ((k === 'ArrowUp' || k === 'PageUp' || k === 'ArrowLeft') && mode === 'case') {
-          e.preventDefault();
-          goPrev();
-        }
-      });
-
-      window.addEventListener('resize', () => {
-        frame.classList.remove('glide');
-        place(mode);
-      });
-
-      // Initial layout + gated entrance
-      place('hero');
-
-      const plateReady = plate.complete
-        ? Promise.resolve()
-        : new Promise(res => {
-            plate.addEventListener('load', res, { once: true });
-            plate.addEventListener('error', res, { once: true });
-          });
-
-      const fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
-
-      Promise.race([
-        Promise.all([fontsReady, plateReady]),
-        wait(2500)
-      ]).then(startEntrance);
-
-      setTimeout(startEntrance, 4000);
-    })();
-  </script>
+  <div id="cms-root"></div>
+  <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

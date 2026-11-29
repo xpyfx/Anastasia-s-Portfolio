@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "PortfolioCase": {
+      "title": "PortfolioCase",
+      "description": "A portfolio case or post displayed inside the showcase, supporting video, multi-image gallery, YouTube embed, downloadable documents, and cloud links.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "row1": { "type": "string", "maxLength": 48 },
+        "row2": { "type": "string", "maxLength": 48 },
+        "row3": { "type": "string", "maxLength": 24 },
+        "keyLabel": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "mediaType": { "type": "string", "enum": ["video", "image", "youtube", "file", "link"] },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "youtubeUrl": { "type": "string", "maxLength": 300 },
+        "youtubeId": { "type": "string", "maxLength": 32 },
+        "youtubeThumb": { "type": "string", "maxLength": 300 },
+        "imageAssetIds": { "type": "array" },
+        "fileAssetIds": { "type": "array" },
+        "links": { "type": "array" },
+        "published": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "title", "row1", "row2", "row3", "keyLabel", "description",
+        "mediaType", "videoUrl", "youtubeUrl", "youtubeId", "youtubeThumb",
+        "imageAssetIds", "fileAssetIds", "links", "published", "sortOrder",
+        "ownerId", "createdAt", "updatedAt"
+      ]
+    },
+    "PortfolioAsset": {
+      "title": "PortfolioAsset",
+      "description": "Metadata for an uploaded image (PNG/JPG) or document (PDF/DOCX/XLSX) stored in chunked subcollection documents.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["image", "file"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mime": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "size": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "caseId", "kind", "name", "mime", "size",
+        "chunkCount", "isPublic", "ownerId", "createdAt"
+      ]
+    },
+    "AssetChunk": {
+      "title": "AssetChunk",
+      "description": "Base64-encoded binary slice of an uploaded asset (under 750KB per document).",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number" },
+        "data": { "type": "string", "minLength": 1, "maxLength": 750000 },
+        "isPublic": { "type": "boolean" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["index", "data", "isPublic", "ownerId"]
+    },
+    "AuthorizedEditor": {
+      "title": "AuthorizedEditor",
+      "description": "Email allowlist managed exclusively by the root owner to grant upload/edit permissions.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "addedBy", "createdAt"]
+    },
+    "PortfolioSettings": {
+      "title": "PortfolioSettings",
+      "description": "Owner-managed portfolio configuration and starter seed state.",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seeded", "ownerId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/cases/{caseId}": {
+      "schema": { "$ref": "#/entities/PortfolioCase" },
+      "description": "Published and draft portfolio posts."
+    },
+    "/caseAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/PortfolioAsset" },
+      "description": "Metadata for uploaded PNG/JPG images and PDF/DOCX/XLSX documents."
+    },
+    "/caseAssets/{assetId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/AssetChunk" },
+      "description": "Chunked base64 payloads for uploaded portfolio assets."
+    },
+    "/editors/{emailId}": {
+      "schema": { "$ref": "#/entities/AuthorizedEditor" },
+      "description": "Root-owner-controlled allowlist of emails permitted to upload and edit."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PortfolioSettings" },
+      "description": "Owner settings such as initial starter case seeding state."
+    }
+  }
+}
