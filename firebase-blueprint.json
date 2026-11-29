@@ -22,6 +22,12 @@
         "keyLabel": { "type": "string", "minLength": 1, "maxLength": 48 },
         "description": { "type": "string", "minLength": 1, "maxLength": 1200 },
         "mediaType": { "type": "string", "enum": ["video", "image", "youtube", "file", "link"] },
+        "stationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
         "videoUrl": { "type": "string", "maxLength": 500 },
         "youtubeUrl": { "type": "string", "maxLength": 300 },
         "youtubeId": { "type": "string", "maxLength": 32 },
@@ -40,6 +46,33 @@
         "mediaType", "videoUrl", "youtubeUrl", "youtubeId", "youtubeThumb",
         "imageAssetIds", "fileAssetIds", "links", "published", "sortOrder",
         "ownerId", "createdAt", "updatedAt"
+      ]
+    },
+    "ComputerStation": {
+      "title": "ComputerStation",
+      "description": "A themed laptop display station (e.g. Motion/Visual, Web, Slides, Projects) with configurable order, titles, and default Finder/Featured mode.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "titleZh": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "subtitleZh": { "type": "string", "maxLength": 80 },
+        "subtitleEn": { "type": "string", "maxLength": 80 },
+        "defaultView": { "type": "string", "enum": ["finder", "featured"] },
+        "visible": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "titleZh", "titleEn", "subtitleZh", "subtitleEn",
+        "defaultView", "visible", "sortOrder", "ownerId", "createdAt", "updatedAt"
       ]
     },
     "PortfolioAsset": {
@@ -107,6 +140,10 @@
     "/cases/{caseId}": {
       "schema": { "$ref": "#/entities/PortfolioCase" },
       "description": "Published and draft portfolio posts."
+    },
+    "/stations/{stationId}": {
+      "schema": { "$ref": "#/entities/ComputerStation" },
+      "description": "Ordered computer showcase stations (Motion, Web, Slides, Projects)."
     },
     "/caseAssets/{assetId}": {
       "schema": { "$ref": "#/entities/PortfolioAsset" },

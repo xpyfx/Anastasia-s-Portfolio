@@ -87,7 +87,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'title', 'row1', 'row2', 'row3', 'keyLabel', 'description',
-          'mediaType', 'videoUrl', 'youtubeUrl', 'youtubeId', 'youtubeThumb',
+          'mediaType', 'stationId', 'videoUrl', 'youtubeUrl', 'youtubeId', 'youtubeThumb',
           'imageAssetIds', 'fileAssetIds', 'links', 'published', 'sortOrder',
           'ownerId', 'createdAt', 'updatedAt'
         ])
@@ -99,6 +99,7 @@ service cloud.firestore {
         && data.keyLabel is string && data.keyLabel.size() >= 1 && data.keyLabel.size() <= 48
         && data.description is string && data.description.size() >= 1 && data.description.size() <= 1200
         && data.mediaType in ['video', 'image', 'youtube', 'file', 'link']
+        && (!('stationId' in data) || (data.stationId is string && data.stationId.size() <= 64 && isValidId(data.stationId)))
         && data.videoUrl is string && data.videoUrl.size() <= 500
         && data.youtubeUrl is string && data.youtubeUrl.size() <= 300
         && data.youtubeId is string && data.youtubeId.size() <= 32
@@ -107,6 +108,29 @@ service cloud.firestore {
         && isValidIdList(data.fileAssetIds, 6)
         && isValidLinksList(data.links)
         && data.published is bool
+        && data.sortOrder is number
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStation(data, stationId) {
+      return data.keys().hasAll([
+          'id', 'titleZh', 'titleEn', 'subtitleZh', 'subtitleEn',
+          'defaultView', 'visible', 'sortOrder', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'titleZh', 'titleEn', 'subtitleZh', 'subtitleEn',
+          'defaultView', 'visible', 'sortOrder', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == stationId && isValidId(data.id)
+        && data.id.size() <= 64
+        && data.titleZh is string && data.titleZh.size() >= 1 && data.titleZh.size() <= 40
+        && data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 40
+        && data.subtitleZh is string && data.subtitleZh.size() <= 80
+        && data.subtitleEn is string && data.subtitleEn.size() <= 80
+        && data.defaultView in ['finder', 'featured']
+        && data.visible is bool
         && data.sortOrder is number
         && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
         && data.createdAt is timestamp
@@ -179,6 +203,31 @@ service cloud.firestore {
       allow delete: if isRootOwner() && isValidEmailId(emailId);
     }
 
+    // Computer Showcase Stations (4 ordered computers: Motion, Web, Slides, Projects)
+    match /stations/{stationId} {
+      allow get: if isValidId(stationId) && (resource == null || existing().visible == true || isOwner());
+      allow list: if existing().visible == true || isOwner();
+
+      allow create: if isOwner()
+        && isValidId(stationId)
+        && isValidStation(incoming(), stationId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner()
+        && isValidId(stationId)
+        && isValidStation(incoming(), stationId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleZh', 'titleEn', 'subtitleZh', 'subtitleEn',
+          'defaultView', 'visible', 'sortOrder', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner() && isValidId(stationId);
+    }
+
     // Portfolio Cases
     match /cases/{caseId} {
       allow get: if isValidId(caseId) && (resource == null || existing().published == true || isOwner());
@@ -187,6 +236,7 @@ service cloud.firestore {
       allow create: if isOwner()
         && isValidId(caseId)
         && isValidPortfolioCase(incoming(), caseId)
+        && ('stationId' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -198,7 +248,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'row1', 'row2', 'row3', 'keyLabel', 'description',
-          'mediaType', 'videoUrl', 'youtubeUrl', 'youtubeId', 'youtubeThumb',
+          'mediaType', 'stationId', 'videoUrl', 'youtubeUrl', 'youtubeId', 'youtubeThumb',
           'imageAssetIds', 'fileAssetIds', 'links', 'published', 'sortOrder', 'updatedAt'
         ]);
 

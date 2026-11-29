@@ -22,6 +22,22 @@ export interface CloudLinkItem {
   url: string;
 }
 
+export type StationViewMode = 'finder' | 'featured';
+
+export interface ComputerStation {
+  id: string;
+  titleZh: string;
+  titleEn: string;
+  subtitleZh: string;
+  subtitleEn: string;
+  defaultView: StationViewMode;
+  visible: boolean;
+  sortOrder: number;
+  ownerId: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export interface PortfolioCase {
   id: string;
   title: string;
@@ -31,6 +47,7 @@ export interface PortfolioCase {
   keyLabel: string;
   description: string;
   mediaType: MediaType;
+  stationId: string;
   videoUrl: string;
   youtubeUrl: string;
   youtubeId: string;
@@ -72,6 +89,53 @@ export interface AuthorizedEditor {
 
 const R2 = 'https://pub-86dc5b5484314368ac5436a674b0d919.r2.dev/aaaf/';
 
+export const DEFAULT_STATIONS: ComputerStation[] = [
+  {
+    id: 'station_1',
+    titleZh: '動態與視覺',
+    titleEn: 'MOTION & VISUAL',
+    subtitleZh: '動態海報・平面視覺・品牌動態展示',
+    subtitleEn: 'Motion graphics, dynamic posters & visual studies',
+    defaultView: 'featured',
+    visible: true,
+    sortOrder: 1,
+    ownerId: 'starter',
+  },
+  {
+    id: 'station_2',
+    titleZh: '網頁設計',
+    titleEn: 'WEB DESIGN',
+    subtitleZh: '互動網頁・UI / UX 介面與數位體驗',
+    subtitleEn: 'Interactive web builds, UI/UX & digital experiences',
+    defaultView: 'finder',
+    visible: true,
+    sortOrder: 2,
+    ownerId: 'starter',
+  },
+  {
+    id: 'station_3',
+    titleZh: '簡報設計',
+    titleEn: 'PRESENTATIONS',
+    subtitleZh: '品牌提案・簡報排版與視覺敘事系統',
+    subtitleEn: 'Pitch decks, slide systems & visual storytelling',
+    defaultView: 'finder',
+    visible: true,
+    sortOrder: 3,
+    ownerId: 'starter',
+  },
+  {
+    id: 'station_4',
+    titleZh: '專案企劃',
+    titleEn: 'PROJECTS',
+    subtitleZh: '完整專案・跨媒體整合與企劃執行紀錄',
+    subtitleEn: 'End-to-end projects & cross-media case studies',
+    defaultView: 'finder',
+    visible: true,
+    sortOrder: 4,
+    ownerId: 'starter',
+  },
+];
+
 export const STARTER_CASES: PortfolioCase[] = [
   {
     id: 'vell-lookbook',
@@ -83,6 +147,7 @@ export const STARTER_CASES: PortfolioCase[] = [
     description:
       '— a runway lookbook where every look steps forward on scroll and the cart follows along.',
     mediaType: 'video',
+    stationId: 'station_1',
     videoUrl: R2 + 'vell-lookbook.mp4',
     youtubeUrl: '',
     youtubeId: '',
@@ -105,6 +170,7 @@ export const STARTER_CASES: PortfolioCase[] = [
     description:
       '— a director’s archive told as a shelf of tapes: pull one out and its story plays.',
     mediaType: 'video',
+    stationId: 'station_1',
     videoUrl: R2 + 'vasari-vhs-hero.mp4',
     youtubeUrl: '',
     youtubeId: '',
@@ -127,6 +193,7 @@ export const STARTER_CASES: PortfolioCase[] = [
     description:
       '— a 3D creator’s homepage where the portrait follows your cursor and pulls faces.',
     mediaType: 'video',
+    stationId: 'station_1',
     videoUrl: R2 + 'living-portrait-hero.mp4',
     youtubeUrl: '',
     youtubeId: '',
@@ -555,6 +622,20 @@ function sortCases(list: PortfolioCase[]): PortfolioCase[] {
   return [...list].sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
+function sortStations(list: ComputerStation[]): ComputerStation[] {
+  return [...list].sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+function normalizeCase(raw: PortfolioCase): PortfolioCase {
+  return {
+    ...raw,
+    stationId: raw.stationId && /^[a-zA-Z0-9_-]{1,64}$/.test(raw.stationId) ? raw.stationId : 'station_1',
+    imageAssetIds: Array.isArray(raw.imageAssetIds) ? raw.imageAssetIds : [],
+    fileAssetIds: Array.isArray(raw.fileAssetIds) ? raw.fileAssetIds : [],
+    links: Array.isArray(raw.links) ? raw.links : [],
+  };
+}
+
 export function subscribePublicCases(
   onUpdate: (cases: PortfolioCase[]) => void,
   onError?: (err: unknown) => void
@@ -564,7 +645,7 @@ export function subscribePublicCases(
     q,
     (snap) => {
       const items: PortfolioCase[] = [];
-      snap.forEach((d) => items.push(d.data() as PortfolioCase));
+      snap.forEach((d) => items.push(normalizeCase(d.data() as PortfolioCase)));
       onUpdate(sortCases(items));
     },
     (error) => {
@@ -582,7 +663,7 @@ export function subscribeOwnerCases(
     collection(db, 'cases'),
     (snap) => {
       const items: PortfolioCase[] = [];
-      snap.forEach((d) => items.push(d.data() as PortfolioCase));
+      snap.forEach((d) => items.push(normalizeCase(d.data() as PortfolioCase)));
       onUpdate(sortCases(items));
     },
     (error) => {
@@ -590,6 +671,128 @@ export function subscribeOwnerCases(
       handleFirestoreError(error, OperationType.LIST, 'cases');
     }
   );
+}
+
+export function subscribePublicStations(
+  onUpdate: (stations: ComputerStation[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const q = query(collection(db, 'stations'), where('visible', '==', true));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: ComputerStation[] = [];
+      snap.forEach((d) => items.push(d.data() as ComputerStation));
+      onUpdate(sortStations(items));
+    },
+    (error) => {
+      if (onError) onError(error);
+      handleFirestoreError(error, OperationType.LIST, 'stations');
+    }
+  );
+}
+
+export function subscribeOwnerStations(
+  onUpdate: (stations: ComputerStation[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(db, 'stations'),
+    (snap) => {
+      const items: ComputerStation[] = [];
+      snap.forEach((d) => items.push(d.data() as ComputerStation));
+      onUpdate(sortStations(items));
+    },
+    (error) => {
+      if (onError) onError(error);
+      handleFirestoreError(error, OperationType.LIST, 'stations');
+    }
+  );
+}
+
+export async function seedDefaultStationsIfNeeded(ownerId: string, force = false): Promise<void> {
+  try {
+    if (!force) {
+      const existing = await getDocs(collection(db, 'stations'));
+      if (!existing.empty) return;
+    }
+    for (const st of DEFAULT_STATIONS) {
+      await setDoc(doc(db, 'stations', st.id), {
+        id: st.id,
+        titleZh: st.titleZh,
+        titleEn: st.titleEn,
+        subtitleZh: st.subtitleZh,
+        subtitleEn: st.subtitleEn,
+        defaultView: st.defaultView,
+        visible: st.visible,
+        sortOrder: st.sortOrder,
+        ownerId,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'stations');
+  }
+}
+
+export async function saveStation(
+  station: Omit<ComputerStation, 'ownerId' | 'createdAt' | 'updatedAt'>,
+  ownerId: string,
+  isExisting: boolean
+): Promise<void> {
+  const stationId =
+    station.id && /^[a-zA-Z0-9_-]{1,64}$/.test(station.id)
+      ? station.id
+      : makeSafeId('station').slice(0, 64);
+  const path = `stations/${stationId}`;
+  const titleZh = station.titleZh.trim().slice(0, 40) || '未命名展示區';
+  const titleEn = station.titleEn.trim().slice(0, 40) || 'UNTITLED';
+  const subtitleZh = station.subtitleZh.trim().slice(0, 80);
+  const subtitleEn = station.subtitleEn.trim().slice(0, 80);
+
+  try {
+    if (isExisting) {
+      await updateDoc(doc(db, 'stations', stationId), {
+        titleZh,
+        titleEn,
+        subtitleZh,
+        subtitleEn,
+        defaultView: station.defaultView,
+        visible: station.visible,
+        sortOrder: station.sortOrder,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'stations', stationId), {
+        id: stationId,
+        titleZh,
+        titleEn,
+        subtitleZh,
+        subtitleEn,
+        defaultView: station.defaultView,
+        visible: station.visible,
+        sortOrder: station.sortOrder,
+        ownerId,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, isExisting ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function updateStationSortOrder(stationId: string, sortOrder: number): Promise<void> {
+  const path = `stations/${stationId}`;
+  try {
+    await updateDoc(doc(db, 'stations', stationId), {
+      sortOrder,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }
 
 export function subscribeEditors(
@@ -667,6 +870,7 @@ export async function seedStarterCasesIfNeeded(ownerId: string, force = false): 
         keyLabel: starter.keyLabel,
         description: starter.description,
         mediaType: starter.mediaType,
+        stationId: starter.stationId,
         videoUrl: starter.videoUrl,
         youtubeUrl: '',
         youtubeId: '',
@@ -702,6 +906,7 @@ export interface SaveCasePayload {
   keyLabel: string;
   description: string;
   mediaType: MediaType;
+  stationId: string;
   videoUrl: string;
   newVideoFile?: File | null;
   youtubeUrl: string;
@@ -721,6 +926,10 @@ export async function savePortfolioCase(
   isEdit: boolean
 ): Promise<string> {
   const caseId = payload.id && /^[a-zA-Z0-9_-]+$/.test(payload.id) ? payload.id : makeSafeId('case');
+  const stationId =
+    payload.stationId && /^[a-zA-Z0-9_-]{1,64}$/.test(payload.stationId)
+      ? payload.stationId
+      : 'station_1';
 
   const existingVideoAssetId = extractAssetVideoId(payload.videoUrl);
   let safeVideoUrl = existingVideoAssetId
@@ -789,6 +998,7 @@ export async function savePortfolioCase(
         keyLabel,
         description,
         mediaType: payload.mediaType,
+        stationId,
         videoUrl: safeVideoUrl,
         youtubeUrl: safeYtUrl,
         youtubeId,
@@ -810,6 +1020,7 @@ export async function savePortfolioCase(
         keyLabel,
         description,
         mediaType: payload.mediaType,
+        stationId,
         videoUrl: safeVideoUrl,
         youtubeUrl: safeYtUrl,
         youtubeId,

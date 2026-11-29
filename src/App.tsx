@@ -4,10 +4,15 @@ import { auth, checkEditorAccess } from './firebase';
 import type { Lang } from './i18n';
 import { initPortfolioEngine, type PortfolioEngine } from './portfolio-engine';
 import {
+  DEFAULT_STATIONS,
+  seedDefaultStationsIfNeeded,
   seedStarterCasesIfNeeded,
   STARTER_CASES,
   subscribeOwnerCases,
+  subscribeOwnerStations,
   subscribePublicCases,
+  subscribePublicStations,
+  type ComputerStation,
   type PortfolioCase,
 } from './portfolio-store';
 import { PostDetailModal } from './PostDetailModal';
@@ -21,6 +26,7 @@ export default function App() {
     isRootOwner: false,
   });
   const [cases, setCases] = useState<PortfolioCase[]>(STARTER_CASES);
+  const [stations, setStations] = useState<ComputerStation[]>(DEFAULT_STATIONS);
   const [adminOpen, setAdminOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<PortfolioCase | null>(null);
   const [lang, setLang] = useState<Lang>(() =>
@@ -81,12 +87,15 @@ export default function App() {
       setAccessState(access);
 
       if (access.isRootOwner) {
-        await seedStarterCasesIfNeeded(nextUser.uid, false).catch(() => false);
+        await Promise.all([
+          seedStarterCasesIfNeeded(nextUser.uid, false).catch(() => false),
+          seedDefaultStationsIfNeeded(nextUser.uid, false).catch(() => {}),
+        ]);
       }
     });
   }, []);
 
-  // Subscribe to Firestore portfolio cases (authorized editors see drafts + published; public sees published only)
+  // Subscribe to Firestore portfolio cases
   useEffect(() => {
     const unsub = isOwner
       ? subscribeOwnerCases(
@@ -116,6 +125,36 @@ export default function App() {
     return () => unsub();
   }, [isOwner]);
 
+  // Subscribe to Firestore computer stations (ordered 1..4)
+  useEffect(() => {
+    const unsub = isOwner
+      ? subscribeOwnerStations(
+          (items) => {
+            const list = items.length > 0 ? items : DEFAULT_STATIONS;
+            setStations(list);
+            const vis = list.filter((s) => s.visible);
+            engineRef.current?.setStations(vis.length > 0 ? vis : DEFAULT_STATIONS);
+          },
+          () => {
+            setStations(DEFAULT_STATIONS);
+            engineRef.current?.setStations(DEFAULT_STATIONS);
+          }
+        )
+      : subscribePublicStations(
+          (items) => {
+            const list = items.length > 0 ? items : DEFAULT_STATIONS;
+            setStations(list);
+            engineRef.current?.setStations(list);
+          },
+          () => {
+            setStations(DEFAULT_STATIONS);
+            engineRef.current?.setStations(DEFAULT_STATIONS);
+          }
+        );
+
+    return () => unsub();
+  }, [isOwner]);
+
   return (
     <>
       <StudioCMS
@@ -126,8 +165,12 @@ export default function App() {
         isOwner={isOwner}
         isRootOwner={accessState.isRootOwner}
         cases={cases}
+        stations={stations}
         onPreviewCase={(caseId) => {
           void engineRef.current?.jumpToCase(caseId);
+        }}
+        onPreviewStation={(stationId) => {
+          void engineRef.current?.jumpToStation(stationId);
         }}
       />
       <PostDetailModal item={detailItem} lang={lang} onClose={() => setDetailItem(null)} />

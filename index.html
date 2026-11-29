@@ -375,11 +375,408 @@
       pointer-events: auto;
     }
 
-    .screen-stage {
+    .finder-topbar {
       position: absolute;
-      inset: 0;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 38px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 14px;
+      background: linear-gradient(180deg, rgba(24, 34, 52, .96) 0%, rgba(16, 24, 38, .96) 100%);
+      border-bottom: 1px solid rgba(255, 255, 255, .12);
+      color: #eaf2ff;
+      font-family: 'Inter Tight', sans-serif;
+      user-select: none;
+      pointer-events: auto;
+    }
+
+    .finder-lights {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-right: 4px;
+      flex-shrink: 0;
+    }
+
+    .finder-lights i {
+      display: block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .finder-lights .r { background: #ff5f57; }
+    .finder-lights .y { background: #febc2e; }
+    .finder-lights .g { background: #28c840; }
+
+    .finder-nav-btns {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .finder-back-btn,
+    .finder-fwd-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, .16);
+      background: rgba(255, 255, 255, .08);
+      color: #fff;
+      font-family: 'Inter Tight', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color .16s ease, opacity .16s ease, transform .16s ease;
+    }
+
+    .finder-fwd-btn {
+      padding: 0 6px;
+    }
+
+    .finder-back-btn svg,
+    .finder-fwd-btn svg {
+      width: 14px;
+      height: 14px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .finder-back-btn:hover:not(:disabled),
+    .finder-fwd-btn:hover:not(:disabled) {
+      background: rgba(124, 178, 232, .28);
+      border-color: rgba(207, 229, 255, .45);
+    }
+
+    .finder-back-btn:disabled,
+    .finder-fwd-btn:disabled {
+      opacity: .34;
+      cursor: default;
+    }
+
+    .finder-crumb {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: rgba(234, 242, 255, .86);
+      letter-spacing: .01em;
+    }
+
+    .finder-count {
+      flex-shrink: 0;
+      font-size: 11px;
+      font-weight: 700;
+      color: #a8cffb;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(124, 178, 232, .14);
+      border: 1px solid rgba(168, 207, 251, .22);
+    }
+
+    .finder-shell {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 38px;
+      bottom: 0;
+      display: none;
+      background: linear-gradient(160deg, #0b192c 0%, #071221 100%);
+      color: #fff;
+      z-index: 12;
+      pointer-events: auto;
+    }
+
+    .screen.is-finder .finder-shell {
+      display: flex;
+    }
+
+    .screen.is-finder .screen-stage,
+    .screen.is-finder .screen-hit,
+    .screen.is-finder .screen-expand-btn {
+      display: none !important;
+    }
+
+    .finder-sidebar {
+      width: 186px;
+      flex-shrink: 0;
+      border-right: 1px solid rgba(255, 255, 255, .1);
+      background: rgba(8, 18, 34, .75);
+      padding: 12px 10px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .finder-side-heading {
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: rgba(207, 229, 255, .48);
+      padding: 0 8px 5px;
+    }
+
+    .finder-side-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .finder-side-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 0;
+      background: transparent;
+      color: rgba(255, 255, 255, .76);
+      font-family: 'Inter Tight', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color .14s ease, color .14s ease;
+    }
+
+    .finder-side-item:hover {
+      background: rgba(255, 255, 255, .08);
+      color: #fff;
+    }
+
+    .finder-side-item.is-active {
+      background: rgba(52, 132, 224, .34);
+      color: #fff;
+      box-shadow: inset 0 0 0 1px rgba(168, 207, 251, .35);
+    }
+
+    .finder-side-item .lbl {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .finder-side-item .badge-num {
+      flex-shrink: 0;
+      font-size: 10px;
+      font-weight: 700;
+      color: rgba(207, 229, 255, .7);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .finder-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .finder-tags-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, .08);
+      background: rgba(11, 25, 44, .65);
+      overflow-x: auto;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+
+    .finder-tags-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .finder-tag-pill {
+      flex-shrink: 0;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, .14);
+      background: rgba(255, 255, 255, .06);
+      color: rgba(255, 255, 255, .82);
+      font-family: 'Inter Tight', sans-serif;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    }
+
+    .finder-tag-pill:hover {
+      background: rgba(255, 255, 255, .14);
+      color: #fff;
+    }
+
+    .finder-tag-pill.is-active {
+      background: #cfe5ff;
+      border-color: #cfe5ff;
+      color: #081d38;
+      font-weight: 800;
+    }
+
+    .finder-grid {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      align-content: start;
+      overscroll-behavior: contain;
+    }
+
+    .finder-card {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 8px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      background: rgba(255, 255, 255, .04);
+      color: #fff;
+      text-align: left;
+      cursor: pointer;
+      transition: transform .18s cubic-bezier(.2, .8, .2, 1), background-color .18s ease, border-color .18s ease;
+    }
+
+    .finder-card:hover {
+      transform: translateY(-2px);
+      background: rgba(255, 255, 255, .1);
+      border-color: rgba(168, 207, 251, .48);
+    }
+
+    .finder-card.is-selected {
+      background: rgba(52, 132, 224, .24);
+      border-color: rgba(168, 207, 251, .65);
+    }
+
+    .finder-thumb {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      border-radius: 7px;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #153c6e 0%, #071529 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .finder-thumb img,
+    .finder-thumb video {
       width: 100%;
       height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform .25s ease;
+    }
+
+    .finder-card:hover .finder-thumb img,
+    .finder-card:hover .finder-thumb video {
+      transform: scale(1.04);
+    }
+
+    .finder-thumb-kind {
+      position: absolute;
+      right: 6px;
+      top: 6px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(7, 18, 33, .78);
+      border: 1px solid rgba(255, 255, 255, .2);
+      color: #cfe5ff;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+
+    .finder-thumb-glyph {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: #cfe5ff;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: .06em;
+    }
+
+    .finder-thumb-glyph svg {
+      width: 26px;
+      height: 26px;
+      opacity: .9;
+    }
+
+    .finder-card-meta {
+      padding: 0 2px;
+      min-width: 0;
+    }
+
+    .finder-card-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fff;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .finder-card-sub {
+      margin-top: 2px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #9ac6f8;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .finder-empty {
+      grid-column: 1 / -1;
+      padding: 46px 20px;
+      text-align: center;
+      color: rgba(255, 255, 255, .72);
+    }
+
+    .finder-empty h4 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .finder-empty p {
+      margin: 0;
+      font-size: 12.5px;
+      color: rgba(207, 229, 255, .68);
+    }
+
+    .screen-stage {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 38px;
+      bottom: 0;
+      width: 100%;
+      height: calc(100% - 38px);
       pointer-events: none;
     }
 
@@ -746,7 +1143,10 @@
 
     .screen-hit {
       position: absolute;
-      inset: 0;
+      left: 0;
+      right: 0;
+      top: 38px;
+      bottom: 0;
       z-index: 3;
       cursor: pointer;
       display: none;
@@ -983,6 +1383,16 @@
       font-weight: 700;
       font-size: calc(17 * var(--n));
       letter-spacing: -.02em;
+      pointer-events: auto;
+      cursor: pointer;
+      display: inline-block;
+      transition: color .18s ease, transform .18s ease;
+    }
+
+    .desc .k:hover {
+      color: #a8cffb;
+      text-decoration: underline;
+      text-underline-offset: 4px;
     }
 
     .desc p {
@@ -1070,6 +1480,74 @@
       line-height: 1.05;
       text-align: center;
       color: #fff;
+    }
+
+    .station-dock {
+      position: absolute;
+      left: 50%;
+      bottom: calc(16 * var(--n));
+      transform: translateX(-50%);
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      gap: calc(6 * var(--n));
+      padding: calc(5 * var(--n));
+      border-radius: 999px;
+      background: rgba(7, 23, 46, .74);
+      border: 1px solid rgba(255, 255, 255, .18);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 calc(10 * var(--n)) calc(26 * var(--n)) rgba(0, 0, 0, .35);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .35s ease, transform .35s ease;
+      max-width: calc(100vw - 260 * var(--n));
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .station-dock::-webkit-scrollbar {
+      display: none;
+    }
+
+    body.is-case .station-dock {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .station-pill {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: calc(6 * var(--n));
+      padding: calc(7 * var(--n)) calc(14 * var(--n));
+      border-radius: 999px;
+      border: 0;
+      background: transparent;
+      color: rgba(255, 255, 255, .74);
+      font-family: 'Inter Tight', sans-serif;
+      font-size: calc(12.5 * var(--n));
+      font-weight: 700;
+      letter-spacing: .01em;
+      cursor: pointer;
+      transition: background-color .18s ease, color .18s ease, transform .18s ease;
+      white-space: nowrap;
+    }
+
+    .station-pill:hover {
+      background: rgba(255, 255, 255, .12);
+      color: #fff;
+    }
+
+    .station-pill.is-active {
+      background: #fff;
+      color: var(--blue-900);
+      box-shadow: 0 calc(3 * var(--n)) calc(10 * var(--n)) rgba(0, 0, 0, .25);
+    }
+
+    .station-pill .num {
+      font-size: calc(10.5 * var(--n));
+      opacity: .68;
+      font-variant-numeric: tabular-nums;
     }
 
     /* Mobile-only copies */
@@ -1280,6 +1758,33 @@
         display: none;
       }
 
+      .finder-sidebar {
+        display: none;
+      }
+
+      .finder-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        padding: 12px;
+      }
+
+      .station-dock {
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 2.2vh + 52px);
+        max-width: 92vw;
+        padding: 4px;
+        gap: 4px;
+      }
+
+      .station-pill {
+        padding: 5px 10px;
+        font-size: 11.5px;
+        gap: 4px;
+      }
+
+      .station-pill .num {
+        font-size: 10px;
+      }
+
       .hint {
         bottom: 18px;
         font-size: 11px;
@@ -1338,6 +1843,44 @@
       <div class="script pre" aria-hidden="true">motion-design</div>
       <img class="caseplate" alt="Laptop display showcase" draggable="false" />
       <div class="screen">
+        <div class="finder-topbar">
+          <div class="finder-lights" aria-hidden="true">
+            <i class="r"></i><i class="y"></i><i class="g"></i>
+          </div>
+          <div class="finder-nav-btns">
+            <button type="button" class="finder-back-btn" aria-label="回前頁" title="回前頁">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+              <span class="finder-back-lbl">回前頁</span>
+            </button>
+            <button type="button" class="finder-fwd-btn" aria-label="前進" title="前進" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </button>
+          </div>
+          <div class="finder-crumb">MAC 01 · 動態與視覺</div>
+          <span class="finder-count">0 件作品</span>
+        </div>
+
+        <div class="finder-shell">
+          <aside class="finder-sidebar">
+            <div>
+              <div class="finder-side-heading finder-side-stations-hdr">電腦展示區</div>
+              <div class="finder-side-list finder-side-stations"></div>
+            </div>
+            <div>
+              <div class="finder-side-heading finder-side-tags-hdr">// 分類篩選</div>
+              <div class="finder-side-list finder-side-tags"></div>
+            </div>
+          </aside>
+          <div class="finder-main">
+            <div class="finder-tags-bar"></div>
+            <div class="finder-grid"></div>
+          </div>
+        </div>
+
         <div class="screen-stage"></div>
         <div class="screen-hit" role="button" tabindex="0" aria-label="Next case"></div>
         <button type="button" class="screen-expand-btn" aria-label="全螢幕檢視" title="全螢幕檢視">
@@ -1407,6 +1950,8 @@
         </span>
         <span class="lbl">下一個 <br>作品</span>
       </button>
+
+      <nav class="station-dock" aria-label="Computer stations"></nav>
 
       <div class="hint pre">
         <span class="line"><i></i></span>

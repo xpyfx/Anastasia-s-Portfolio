@@ -1,5 +1,7 @@
 import { STARTER_CASE_ZH, UI_COPY, type Lang } from './i18n';
 import {
+  DEFAULT_STATIONS,
+  detectLinkPlatform,
   extractAssetVideoId,
   extractGoogleDriveId,
   formatFileSize,
@@ -8,6 +10,7 @@ import {
   loadAssetBlobUrl,
   sanitizeHttpUrl,
   STARTER_CASES,
+  type ComputerStation,
   type PortfolioAssetMeta,
   type PortfolioCase,
 } from './portfolio-store';
@@ -44,9 +47,11 @@ export interface EngineCallbacks {
 
 export interface PortfolioEngine {
   setCases: (items: PortfolioCase[]) => void;
+  setStations: (items: ComputerStation[]) => void;
   setLanguage: (lang: Lang) => void;
   setModalOpen: (open: boolean) => void;
   jumpToCase: (caseId: string) => Promise<void>;
+  jumpToStation: (stationId: string) => Promise<void>;
   toHero: () => Promise<void>;
   toCase: () => Promise<void>;
 }
@@ -56,7 +61,8 @@ export function initPortfolioEngine(
   callbacks: EngineCallbacks
 ): PortfolioEngine {
   const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
-  const $$ = <T extends Element = HTMLElement>(s: string) => Array.from(document.querySelectorAll<T>(s));
+  const $$ = <T extends Element = HTMLElement>(s: string) =>
+    Array.from(document.querySelectorAll<T>(s));
 
   const stage = $('.stage');
   const frame = $('.frame');
@@ -74,6 +80,20 @@ export function initPortfolioEngine(
   const screenExpandBtn = $<HTMLButtonElement>('.screen-expand-btn');
   const flashEl = $('.screen .flash');
   const screenStage = $('.screen-stage');
+
+  // Finder DOM inside .screen
+  const finderBackBtn = $<HTMLButtonElement>('.finder-back-btn');
+  const finderBackLbl = $('.finder-back-lbl');
+  const finderFwdBtn = $<HTMLButtonElement>('.finder-fwd-btn');
+  const finderCrumb = $('.finder-crumb');
+  const finderCount = $('.finder-count');
+  const finderShell = $('.finder-shell');
+  const finderSideStationsHdr = $('.finder-side-stations-hdr');
+  const finderSideTagsHdr = $('.finder-side-tags-hdr');
+  const finderSideStations = $('.finder-side-stations');
+  const finderSideTags = $('.finder-side-tags');
+  const finderTagsBar = $('.finder-tags-bar');
+  const finderGrid = $('.finder-grid');
 
   const tag1 = $('.tag.t1');
   const tag2 = $('.tag.t2');
@@ -99,6 +119,7 @@ export function initPortfolioEngine(
   const nextBtn = $('.nav-case.next');
   const prevLbl = $('.nav-case.prev .lbl');
   const nextLbl = $('.nav-case.next .lbl');
+  const stationDock = $('.station-dock');
 
   // Hydrate studio desk backdrop (painting out original figure cleanly while keeping left desk + chair)
   const plateReady = new Promise<void>((resolve) => {
@@ -116,7 +137,9 @@ export function initPortfolioEngine(
           for (let y = 0; y < h; y++) {
             const xLeftSample = y < 885 ? 672 : 804;
             const span = xRightSample - xLeftSample;
-            let rL = 0, gL = 0, bL = 0;
+            let rL = 0,
+              gL = 0,
+              bL = 0;
             for (let k = -2; k <= 0; k++) {
               const idxL = (y * w + (xLeftSample + k)) * 4;
               rL += data[idxL];
@@ -127,7 +150,9 @@ export function initPortfolioEngine(
             gL /= 3;
             bL /= 3;
 
-            let rR = 0, gR = 0, bR = 0;
+            let rR = 0,
+              gR = 0,
+              bR = 0;
             for (let k = 0; k <= 2; k++) {
               const idxR = (y * w + (xRightSample + k)) * 4;
               rR += data[idxR];
@@ -175,19 +200,101 @@ export function initPortfolioEngine(
   mBadgeWrap.appendChild(mBadge);
 
   let lang: Lang = initialLang;
+  let stations: ComputerStation[] = [...DEFAULT_STATIONS];
   let cases: PortfolioCase[] = [...STARTER_CASES];
   let mode: 'hero' | 'case' = 'hero';
-  let idx = 0;
+  let stationIdx = 0;
+  let screenView: 'finder' | 'detail' = 'detail';
+  let selectedTagKey = 'ALL'; // normalized lowercase key or 'ALL'
+  let idx = 0; // index within getFilteredCases()
+  const lastViewedCaseIdByStation = new Map<string, string>();
   let busy = false;
   let modalOpen = false;
   let currentVideoEl: HTMLVideoElement | null = null;
   let galleryIdx = 0;
   let activeRenderToken = 0;
+  let finderRenderToken = 0;
 
   let gazeIdx = 0;
   let heroScrollPos = 0;
   let lastGazeStepAt = 0;
   let diveReadyAt = 0;
+
+  function escapeHtml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function resolveLocalizedCase(c: PortfolioCase) {
+    if (lang === 'zh' && STARTER_CASE_ZH[c.id] && c.isStarterFallback) {
+      const zh = STARTER_CASE_ZH[c.id];
+      return {
+        ...c,
+        title: zh.title,
+        row1: zh.row1,
+        row2: zh.row2,
+        row3: c.row3,
+        keyLabel: zh.keyLabel,
+        description: zh.description,
+      };
+    }
+    return c;
+  }
+
+  function getActiveStation(): ComputerStation {
+    return stations[stationIdx] || stations[0] || DEFAULT_STATIONS[0];
+  }
+
+  function getStationTitle(st: ComputerStation): string {
+    return lang === 'zh' ? st.titleZh : st.titleEn || st.titleZh;
+  }
+
+  function getStationSubtitle(st: ComputerStation): string {
+    return lang === 'zh' ? st.subtitleZh : st.subtitleEn || st.subtitleZh;
+  }
+
+  function getStationCases(stationId = getActiveStation().id): PortfolioCase[] {
+    return cases.filter((c) => (c.stationId || 'station_1') === stationId);
+  }
+
+  function normalizeTagKey(raw: string): string {
+    return raw.trim().toLowerCase();
+  }
+
+  function getStationTags(stationId = getActiveStation().id): Array<{ key: string; label: string; count: number }> {
+    const map = new Map<string, { key: string; label: string; count: number }>();
+    getStationCases(stationId).forEach((c) => {
+      const loc = resolveLocalizedCase(c);
+      const label = (loc.keyLabel || '').trim();
+      if (!label) return;
+      const key = normalizeTagKey(label);
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(key, { key, label, count: 1 });
+      }
+    });
+    return Array.from(map.values());
+  }
+
+  function getFilteredCases(stationId = getActiveStation().id): PortfolioCase[] {
+    const stCases = getStationCases(stationId);
+    if (selectedTagKey === 'ALL') return stCases;
+    return stCases.filter((c) => {
+      const loc = resolveLocalizedCase(c);
+      return normalizeTagKey(loc.keyLabel || '') === selectedTagKey;
+    });
+  }
+
+  function getSelectedTagLabel(stationId = getActiveStation().id): string {
+    if (selectedTagKey === 'ALL') return UI_COPY[lang].finderAllTag;
+    const found = getStationTags(stationId).find((t) => t.key === selectedTagKey);
+    return found?.label || selectedTagKey;
+  }
 
   function setGaze(nextIdx: number): boolean {
     const clamped = Math.max(0, Math.min(GIRL_GAZE_FRAMES.length - 1, nextIdx));
@@ -196,6 +303,65 @@ export function initPortfolioEngine(
     cutFrames[clamped]?.classList.add('is-active');
     gazeIdx = clamped;
     return true;
+  }
+
+  function renderStationDock() {
+    if (!stationDock) return;
+    stationDock.innerHTML = '';
+    stations.forEach((st, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'station-pill' + (i === stationIdx ? ' is-active' : '');
+      const numSpan = document.createElement('span');
+      numSpan.className = 'num';
+      numSpan.textContent = String(i + 1).padStart(2, '0');
+      const txtSpan = document.createElement('span');
+      txtSpan.textContent = getStationTitle(st);
+      btn.append(numSpan, txtSpan);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (busy || i === stationIdx) return;
+        void switchToStation(i, i > stationIdx ? 'down' : 'up');
+      });
+      stationDock.appendChild(btn);
+    });
+  }
+
+  function syncFinderChrome() {
+    const t = UI_COPY[lang];
+    const st = getActiveStation();
+    const stTitle = getStationTitle(st);
+    const filtered = getFilteredCases(st.id);
+    const stNum = String(stationIdx + 1).padStart(2, '0');
+
+    screenEl.classList.toggle('is-finder', screenView === 'finder');
+    if (finderBackLbl) finderBackLbl.textContent = t.finderBack;
+    finderBackBtn?.setAttribute('aria-label', t.finderBack);
+    finderBackBtn?.setAttribute('title', t.finderBack);
+    finderFwdBtn?.setAttribute('aria-label', t.finderForward);
+    finderFwdBtn?.setAttribute('title', t.finderForward);
+
+    if (finderSideStationsHdr) finderSideStationsHdr.textContent = t.finderComputersHeading;
+    if (finderSideTagsHdr) finderSideTagsHdr.textContent = t.finderTagsHeading;
+
+    if (screenView === 'detail') {
+      const current = filtered[idx];
+      const cLoc = current ? resolveLocalizedCase(current) : null;
+      finderCrumb.textContent = cLoc
+        ? `${t.stationPrefix} ${stNum} · ${stTitle} / ${cLoc.title}`
+        : `${t.stationPrefix} ${stNum} · ${stTitle}`;
+      finderBackBtn.disabled = false;
+      finderFwdBtn.disabled = true;
+    } else {
+      const tagText = selectedTagKey === 'ALL' ? t.finderAllTag : getSelectedTagLabel(st.id);
+      finderCrumb.textContent = `${t.stationPrefix} ${stNum} · ${stTitle} / ${tagText}`;
+      finderBackBtn.disabled = selectedTagKey === 'ALL' && stationIdx === 0;
+      finderFwdBtn.disabled = filtered.length === 0;
+    }
+
+    if (finderCount) {
+      finderCount.textContent = t.finderItemsCount(filtered.length);
+    }
   }
 
   function applyLanguageUI() {
@@ -211,9 +377,19 @@ export function initPortfolioEngine(
       screenExpandBtn.setAttribute('aria-label', t.fullscreenOpen);
       screenExpandBtn.title = t.fullscreenOpen;
     }
+    renderStationDock();
+    syncFinderChrome();
     if (mode === 'case') {
-      fillCase(idx);
-      if (!busy) void renderCaseMedia(cases[idx]);
+      fillSidePanel();
+      if (!busy) {
+        if (screenView === 'finder') {
+          void renderFinderView();
+        } else {
+          const filtered = getFilteredCases();
+          if (filtered[idx]) void renderCaseMedia(filtered[idx]);
+          else void enterFinder(false);
+        }
+      }
     }
   }
 
@@ -268,7 +444,7 @@ export function initPortfolioEngine(
         const s = Math.min(W / 620, (0.66 * H) / 810);
         return { s, x: W / 2 - 765 * s, y: H - 800 * s, mob: true, th: 150 };
       }
-      const navH = 0.022 * H + 42 + 22;
+      const navH = 0.022 * H + 94;
       const th = ticket.offsetHeight || 150;
       const dh = desc.offsetHeight || 60;
       const uiBottom = 62 + th + 18 + Math.max(60, dh) + 14;
@@ -283,7 +459,8 @@ export function initPortfolioEngine(
     }
 
     const top = 66 * u;
-    const fit = (H - top - 28 * u) / (762 - 79);
+    const bottomReserve = 52 * u;
+    const fit = (H - top - bottomReserve) / (762 - 79);
     let s: number;
     let y: number;
     if (fit >= cover) {
@@ -392,21 +569,6 @@ export function initPortfolioEngine(
     return arr;
   }
 
-  function resolveLocalizedCase(c: PortfolioCase) {
-    if (lang === 'zh' && STARTER_CASE_ZH[c.id] && c.isStarterFallback) {
-      const zh = STARTER_CASE_ZH[c.id];
-      return {
-        title: zh.title,
-        row1: zh.row1,
-        row2: zh.row2,
-        row3: c.row3,
-        keyLabel: zh.keyLabel,
-        description: zh.description,
-      };
-    }
-    return c;
-  }
-
   function measureTitleTextWidth(): number {
     ticketTitle.style.display = 'inline-block';
     ticketTitle.style.width = 'auto';
@@ -440,23 +602,51 @@ export function initPortfolioEngine(
     }
   }
 
-  function fillCase(i: number) {
-    const raw = cases[i] || STARTER_CASES[0];
-    const c = resolveLocalizedCase(raw);
+  function fillSidePanel() {
+    const t = UI_COPY[lang];
+    const st = getActiveStation();
+    const filtered = getFilteredCases(st.id);
 
-    ticketTitle.textContent = c.title;
+    if (screenView === 'detail' && filtered[idx]) {
+      const c = resolveLocalizedCase(filtered[idx]);
+      ticketTitle.textContent = c.title;
+      fitTicketTitle();
+      requestAnimationFrame(() => fitTicketTitle());
+      const rows = [c.row1, c.row2, c.row3];
+      rows.forEach((txt, r) => {
+        if (ticketRows[r]) ticketRows[r].textContent = txt;
+      });
+      descKey.textContent = c.keyLabel;
+      descTxt.textContent = c.description;
+      descNum.textContent =
+        String(idx + 1).padStart(2, '0') + ' / ' + String(filtered.length).padStart(2, '0');
+      prevBtn.classList.toggle('dim', idx === 0 && stationIdx === 0);
+      nextBtn.classList.toggle('dim', filtered.length <= 1);
+      descExtra.innerHTML = '';
+      return;
+    }
+
+    // Finder Overview mode on side ticket + desc
+    const stNum = String(stationIdx + 1).padStart(2, '0');
+    const stTitle = getStationTitle(st);
+    ticketTitle.textContent = stTitle;
     fitTicketTitle();
     requestAnimationFrame(() => fitTicketTitle());
-    const rows = [c.row1, c.row2, c.row3];
-    rows.forEach((txt, r) => {
+
+    const r1 = 'ANASTASIA PORTFOLIO';
+    const r2 = `${t.stationPrefix} ${stNum} // FINDER`;
+    const r3 = `${filtered.length} ${t.finderWorksWord}`;
+    [r1, r2, r3].forEach((txt, r) => {
       if (ticketRows[r]) ticketRows[r].textContent = txt;
     });
-    descKey.textContent = c.keyLabel;
-    descTxt.textContent = c.description;
-    descNum.textContent =
-      String(i + 1).padStart(2, '0') + ' / ' + String(cases.length).padStart(2, '0');
-    prevBtn.classList.toggle('dim', i === 0);
 
+    descKey.textContent =
+      selectedTagKey === 'ALL' ? `// ${t.finderAllTag}` : getSelectedTagLabel(st.id);
+    descTxt.textContent = `— ${getStationSubtitle(st)}`;
+    descNum.textContent =
+      String(stationIdx + 1).padStart(2, '0') + ' / ' + String(stations.length).padStart(2, '0');
+    prevBtn.classList.toggle('dim', stationIdx === 0 && filtered.length === 0);
+    nextBtn.classList.toggle('dim', filtered.length === 0);
     descExtra.innerHTML = '';
   }
 
@@ -467,6 +657,247 @@ export function initPortfolioEngine(
     }
     screenEl.classList.remove('is-yt-playing', 'is-iframe-playing');
     screenStage.innerHTML = '';
+  }
+
+  function createThumbGlyph(label: string, kind: 'doc' | 'link' | 'vid'): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'finder-thumb-glyph';
+    if (kind === 'link') {
+      box.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>${escapeHtml(label)}</span>`;
+    } else if (kind === 'vid') {
+      box.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg><span>${escapeHtml(label)}</span>`;
+    } else {
+      box.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span>${escapeHtml(label)}</span>`;
+    }
+    return box;
+  }
+
+  async function renderFinderView() {
+    const token = ++finderRenderToken;
+    const t = UI_COPY[lang];
+    const st = getActiveStation();
+    const stCases = getStationCases(st.id);
+    const stTags = getStationTags(st.id);
+    const filtered = getFilteredCases(st.id);
+
+    syncFinderChrome();
+
+    // 1. Sidebar Stations
+    finderSideStations.innerHTML = '';
+    stations.forEach((s, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'finder-side-item' + (i === stationIdx ? ' is-active' : '');
+      const count = getStationCases(s.id).length;
+      btn.innerHTML = `<span class="lbl">${String(i + 1).padStart(2, '0')} ${escapeHtml(getStationTitle(s))}</span><span class="badge-num">${count}</span>`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (busy) return;
+        if (i !== stationIdx) {
+          void switchToStation(i, i > stationIdx ? 'down' : 'up');
+        } else if (selectedTagKey !== 'ALL') {
+          selectedTagKey = 'ALL';
+          fillSidePanel();
+          void renderFinderView();
+        }
+      });
+      finderSideStations.appendChild(btn);
+    });
+
+    // 2. Sidebar Tags + Top Horizontal Filter Tabs Bar (// categories)
+    const tagEntries = [
+      { key: 'ALL', label: t.finderAllTag, count: stCases.length },
+      ...stTags,
+    ];
+
+    finderSideTags.innerHTML = '';
+    finderTagsBar.innerHTML = '';
+
+    tagEntries.forEach((entry) => {
+      const active = selectedTagKey === entry.key;
+
+      // Sidebar button
+      const sideBtn = document.createElement('button');
+      sideBtn.type = 'button';
+      sideBtn.className = 'finder-side-item' + (active ? ' is-active' : '');
+      sideBtn.innerHTML = `<span class="lbl">${escapeHtml(entry.label)}</span><span class="badge-num">${entry.count}</span>`;
+      sideBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (selectedTagKey === entry.key) return;
+        selectedTagKey = entry.key;
+        idx = 0;
+        fillSidePanel();
+        void renderFinderView();
+      });
+      finderSideTags.appendChild(sideBtn);
+
+      // Top horizontal // category pill
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'finder-tag-pill' + (active ? ' is-active' : '');
+      pill.textContent =
+        entry.key === 'ALL' ? `${entry.label} (${entry.count})` : `${entry.label} (${entry.count})`;
+      pill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (selectedTagKey === entry.key) return;
+        selectedTagKey = entry.key;
+        idx = 0;
+        fillSidePanel();
+        void renderFinderView();
+      });
+      finderTagsBar.appendChild(pill);
+    });
+
+    // 3. Finder Thumbnail Grid (Thumbnails only -> click to zoom/open full work!)
+    finderGrid.innerHTML = '';
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'finder-empty';
+      empty.innerHTML = `<h4>${escapeHtml(t.finderEmptyTitle)}</h4><p>${escapeHtml(t.finderEmptySub)}</p>`;
+      finderGrid.appendChild(empty);
+      return;
+    }
+
+    const lastSelectedId = lastViewedCaseIdByStation.get(st.id);
+
+    filtered.forEach((rawCase) => {
+      const c = resolveLocalizedCase(rawCase);
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'finder-card' + (lastSelectedId === rawCase.id ? ' is-selected' : '');
+      card.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!busy) void openCaseFromFinder(rawCase.id);
+      });
+
+      const thumb = document.createElement('div');
+      thumb.className = 'finder-thumb';
+
+      const kindBadge = document.createElement('span');
+      kindBadge.className = 'finder-thumb-kind';
+
+      const assetVideoId = extractAssetVideoId(rawCase.videoUrl);
+      const driveVideoId = extractGoogleDriveId(rawCase.videoUrl);
+      const safeVidUrl = sanitizeHttpUrl(rawCase.videoUrl);
+
+      if (rawCase.imageAssetIds.length > 0) {
+        kindBadge.textContent =
+          rawCase.imageAssetIds.length > 1 ? `IMG ×${rawCase.imageAssetIds.length}` : 'IMAGE';
+        const img = document.createElement('img');
+        img.alt = c.title;
+        img.style.opacity = '0';
+        img.style.transition = 'opacity 0.2s ease, transform 0.25s ease';
+        thumb.appendChild(img);
+        void loadAssetBlobUrl(rawCase.imageAssetIds[0])
+          .then((loaded) => {
+            if (token !== finderRenderToken) return;
+            img.onload = () => {
+              img.style.opacity = '1';
+            };
+            img.src = loaded.url;
+          })
+          .catch(() => {
+            if (token !== finderRenderToken) return;
+            thumb.appendChild(createThumbGlyph('IMAGE', 'doc'));
+          });
+      } else if ((rawCase.mediaType === 'youtube' || rawCase.youtubeId) && rawCase.youtubeId) {
+        kindBadge.textContent = 'YOUTUBE';
+        const img = document.createElement('img');
+        img.alt = c.title;
+        img.referrerPolicy = 'no-referrer';
+        img.src =
+          rawCase.youtubeThumb || `https://i.ytimg.com/vi/${rawCase.youtubeId}/hqdefault.jpg`;
+        thumb.appendChild(img);
+      } else if (rawCase.mediaType === 'video' && (assetVideoId || driveVideoId || safeVidUrl)) {
+        kindBadge.textContent = 'VIDEO';
+        if (driveVideoId) {
+          const img = document.createElement('img');
+          img.alt = c.title;
+          img.referrerPolicy = 'no-referrer';
+          img.src = `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveVideoId)}&sz=w600`;
+          img.onerror = () => {
+            img.remove();
+            const vid = document.createElement('video');
+            vid.muted = true;
+            vid.playsInline = true;
+            vid.preload = 'metadata';
+            vid.src = `/api/drive-video/${encodeURIComponent(driveVideoId)}#t=0.2`;
+            vid.onerror = () => {
+              vid.remove();
+              thumb.appendChild(createThumbGlyph('VIDEO', 'vid'));
+            };
+            thumb.insertBefore(vid, kindBadge);
+          };
+          thumb.appendChild(img);
+        } else if (assetVideoId) {
+          const glyph = createThumbGlyph('VIDEO', 'vid');
+          thumb.appendChild(glyph);
+          void loadAssetBlobUrl(assetVideoId)
+            .then((loaded) => {
+              if (token !== finderRenderToken) return;
+              const vid = document.createElement('video');
+              vid.muted = true;
+              vid.playsInline = true;
+              vid.preload = 'metadata';
+              vid.onloadedmetadata = () => {
+                try {
+                  vid.currentTime = Math.min(0.2, (vid.duration || 1) * 0.1);
+                } catch {
+                  // ignore
+                }
+              };
+              vid.onloadeddata = () => {
+                glyph.remove();
+              };
+              vid.src = loaded.url;
+              thumb.insertBefore(vid, kindBadge);
+            })
+            .catch(() => {
+              // keep glyph
+            });
+        } else if (safeVidUrl) {
+          const vid = document.createElement('video');
+          vid.muted = true;
+          vid.playsInline = true;
+          vid.preload = 'metadata';
+          vid.src = `${safeVidUrl}#t=0.2`;
+          vid.onerror = () => {
+            vid.remove();
+            thumb.appendChild(createThumbGlyph('VIDEO', 'vid'));
+          };
+          thumb.appendChild(vid);
+        }
+      } else if (rawCase.fileAssetIds.length > 0) {
+        kindBadge.textContent = 'FILE';
+        const glyph = createThumbGlyph('FILE', 'doc');
+        thumb.appendChild(glyph);
+        void getAssetMeta(rawCase.fileAssetIds[0])
+          .then((meta) => {
+            if (token !== finderRenderToken || !meta) return;
+            const ext = getFileExtensionBadge(meta.name);
+            kindBadge.textContent = ext;
+            const span = glyph.querySelector('span');
+            if (span) span.textContent = ext;
+          })
+          .catch(() => {});
+      } else if (rawCase.links.length > 0) {
+        const plat = detectLinkPlatform(rawCase.links[0].url);
+        kindBadge.textContent = plat.toUpperCase().slice(0, 10);
+        thumb.appendChild(createThumbGlyph(plat, 'link'));
+      } else {
+        kindBadge.textContent = rawCase.mediaType.toUpperCase();
+        thumb.appendChild(createThumbGlyph(rawCase.mediaType.toUpperCase(), 'doc'));
+      }
+
+      thumb.appendChild(kindBadge);
+
+      const meta = document.createElement('div');
+      meta.className = 'finder-card-meta';
+      meta.innerHTML = `<div class="finder-card-title">${escapeHtml(c.title)}</div><div class="finder-card-sub">${escapeHtml(c.keyLabel || rawCase.row2)}</div>`;
+
+      card.append(thumb, meta);
+      finderGrid.appendChild(card);
+    });
   }
 
   async function renderCaseMedia(c: PortfolioCase) {
@@ -579,7 +1010,7 @@ export function initPortfolioEngine(
       return wrap;
     }
 
-    // 1C. Direct MP4 / WebM URL (no crossOrigin='anonymous' so third-party CDNs work without CORS)
+    // 1C. Direct MP4 / WebM URL
     const safeVideoUrl = sanitizeHttpUrl(c.videoUrl);
     if (c.mediaType === 'video' && safeVideoUrl) {
       const wrap = document.createElement('div');
@@ -618,7 +1049,7 @@ export function initPortfolioEngine(
       return wrap;
     }
 
-    // 2. YouTube Embed (Auto-play muted loop over thumbnail backdrop)
+    // 2. YouTube Embed
     if ((c.mediaType === 'youtube' || c.youtubeId) && c.youtubeId) {
       const wrap = document.createElement('div');
       wrap.className = 'screen-yt-wrap';
@@ -774,21 +1205,12 @@ export function initPortfolioEngine(
     });
 
     docWrap.appendChild(list);
-
     screenStage.appendChild(docWrap);
     return docWrap;
   }
 
-  function escapeHtml(str: string): string {
-    return str
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  function caseIn(i: number, first: boolean) {
-    fillCase(i);
+  function caseIn(first: boolean) {
+    fillSidePanel();
     runAnim(
       ticket,
       [
@@ -932,10 +1354,23 @@ export function initPortfolioEngine(
     });
   }
 
-  async function arriveCase(first: boolean, targetIdx = 0) {
+  async function arriveStation(first: boolean, targetView?: 'finder' | 'detail', targetIdx = 0) {
     mode = 'case';
-    idx = Math.max(0, Math.min(targetIdx, cases.length - 1));
     document.body.classList.add('is-case');
+
+    const st = getActiveStation();
+    const filtered = getFilteredCases(st.id);
+
+    if (filtered.length === 0) {
+      screenView = 'finder';
+      idx = 0;
+    } else {
+      screenView = targetView || (st.defaultView === 'finder' ? 'finder' : 'detail');
+      idx = Math.max(0, Math.min(targetIdx, filtered.length - 1));
+      if (screenView === 'detail' && filtered[idx]) {
+        lastViewedCaseIdByStation.set(st.id, filtered[idx].id);
+      }
+    }
 
     clearAnim(plate);
     plate.style.visibility = 'hidden';
@@ -951,36 +1386,70 @@ export function initPortfolioEngine(
       });
     }
 
-    const mediaEl = await renderCaseMedia(cases[idx]);
-    if (mediaEl) {
+    renderStationDock();
+    syncFinderChrome();
+
+    if (screenView === 'finder') {
+      stopCurrentScreenMedia();
+      await renderFinderView();
       runAnim(
-        mediaEl,
+        finderShell,
         [
-          { opacity: 0, transform: 'scale(1.06)' },
+          { opacity: 0, transform: 'scale(1.04)' },
           { opacity: 1, transform: 'scale(1)' },
         ],
-        { duration: d(700), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
+        { duration: d(450), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
       );
+    } else {
+      const mediaEl = await renderCaseMedia(filtered[idx]);
+      if (mediaEl) {
+        runAnim(
+          mediaEl,
+          [
+            { opacity: 0, transform: 'scale(1.06)' },
+            { opacity: 1, transform: 'scale(1)' },
+          ],
+          { duration: d(700), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
+        );
+      }
     }
 
-    caseIn(idx, first);
+    caseIn(first);
     if (window.innerWidth <= 820) place('case');
 
-    await wait(d(700));
+    await wait(d(650));
+    clearAnim(finderShell);
+    finderShell.style.opacity = '';
+    finderShell.style.transform = '';
     busy = false;
     document.body.classList.remove('busy');
     frame.classList.remove('glide');
   }
 
-  async function toCase(targetIdx = 0) {
+  async function toCase(
+    targetStationIdx = 0,
+    targetView?: 'finder' | 'detail',
+    targetIdx = 0,
+    targetTagKey = 'ALL'
+  ) {
     if (busy || mode === 'case') return;
     busy = true;
     document.body.classList.add('busy');
 
+    stationIdx = Math.max(0, Math.min(targetStationIdx, stations.length - 1));
+    selectedTagKey = targetTagKey;
+
     heroOut();
     await wait(d(260));
 
-    fillCase(targetIdx);
+    // Preview side panel before laptop glide finishes
+    const st = getActiveStation();
+    const filtered = getFilteredCases(st.id);
+    screenView =
+      filtered.length === 0 ? 'finder' : targetView || (st.defaultView === 'finder' ? 'finder' : 'detail');
+    idx = Math.max(0, Math.min(targetIdx, Math.max(0, filtered.length - 1)));
+    fillSidePanel();
+    renderStationDock();
 
     if (RM) {
       frame.classList.remove('glide');
@@ -991,7 +1460,7 @@ export function initPortfolioEngine(
       cutStack.style.opacity = '0';
       clearAnim(caseplate);
       caseplate.style.opacity = '1';
-      await arriveCase(true, targetIdx);
+      await arriveStation(true, screenView, idx);
       return;
     }
 
@@ -1047,15 +1516,251 @@ export function initPortfolioEngine(
     caseplate.style.opacity = '1';
     caseplate.style.transform = 'none';
 
-    await arriveCase(true, targetIdx);
+    await arriveStation(true, screenView, idx);
   }
 
-  async function swapTo(n: number) {
-    if (busy || mode !== 'case' || cases.length === 0) return;
+  async function switchToStation(
+    targetStationIdx: number,
+    dir: 'down' | 'up',
+    overrideView?: 'finder' | 'detail',
+    overrideCaseId?: string,
+    overrideTagKey = 'ALL'
+  ) {
+    if (busy || mode !== 'case' || stations.length === 0) return;
+    const clampedIdx = Math.max(0, Math.min(targetStationIdx, stations.length - 1));
     busy = true;
     document.body.classList.add('busy');
 
-    idx = (n + cases.length) % cases.length;
+    caseOut();
+    const outDy = dir === 'down' ? -46 : 46;
+    const inDy = dir === 'down' ? 46 : -46;
+
+    runAnim(
+      caseplate,
+      [
+        { opacity: 1, transform: 'translateY(0) scale(1)' },
+        { opacity: 0, transform: `translateY(${outDy}px) scale(0.95)` },
+      ],
+      { duration: d(260), easing: 'ease-in', fill: 'forwards' }
+    );
+    runAnim(
+      screenEl,
+      [
+        { opacity: 1, transform: 'translateY(0) scale(1)' },
+        { opacity: 0, transform: `translateY(${outDy}px) scale(0.95)` },
+      ],
+      { duration: d(260), easing: 'ease-in', fill: 'forwards' }
+    );
+
+    await wait(d(280));
+    stopCurrentScreenMedia();
+
+    stationIdx = clampedIdx;
+    selectedTagKey = overrideTagKey;
+    const st = getActiveStation();
+    const filtered = getFilteredCases(st.id);
+    if (overrideCaseId) {
+      const found = filtered.findIndex((c) => c.id === overrideCaseId);
+      idx = found >= 0 ? found : 0;
+    } else {
+      idx = 0;
+    }
+
+    if (filtered.length === 0) {
+      screenView = 'finder';
+    } else {
+      screenView = overrideView || (st.defaultView === 'finder' ? 'finder' : 'detail');
+      if (screenView === 'detail' && filtered[idx]) {
+        lastViewedCaseIdByStation.set(st.id, filtered[idx].id);
+      }
+    }
+
+    renderStationDock();
+    syncFinderChrome();
+
+    if (!RM) {
+      flashEl.animate([{ opacity: 0 }, { opacity: 0.32 }, { opacity: 0 }], {
+        duration: 420,
+        easing: 'ease-out',
+      });
+    }
+
+    if (screenView === 'finder') {
+      await renderFinderView();
+    } else if (filtered[idx]) {
+      await renderCaseMedia(filtered[idx]);
+    }
+
+    runAnim(
+      caseplate,
+      [
+        { opacity: 0, transform: `translateY(${inDy}px) scale(0.95)` },
+        { opacity: 1, transform: 'translateY(0) scale(1)' },
+      ],
+      { duration: d(420), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
+    );
+    runAnim(
+      screenEl,
+      [
+        { opacity: 0, transform: `translateY(${inDy}px) scale(0.95)` },
+        { opacity: 1, transform: 'translateY(0) scale(1)' },
+      ],
+      { duration: d(420), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
+    );
+
+    caseIn(false);
+    if (window.innerWidth <= 820) place('case');
+
+    await wait(d(440));
+    clearAnim(caseplate);
+    caseplate.style.opacity = '1';
+    caseplate.style.transform = 'none';
+    clearAnim(screenEl);
+    screenEl.style.opacity = '1';
+    screenEl.style.transform = 'none';
+
+    busy = false;
+    document.body.classList.remove('busy');
+  }
+
+  async function enterFinder(animateTransition = true, nextTagKey?: string) {
+    if (mode !== 'case') return;
+    if (busy && animateTransition) return;
+
+    if (nextTagKey !== undefined) {
+      selectedTagKey = nextTagKey;
+    }
+
+    const st = getActiveStation();
+    const filtered = getFilteredCases(st.id);
+    if (screenView === 'detail' && filtered[idx]) {
+      lastViewedCaseIdByStation.set(st.id, filtered[idx].id);
+    }
+
+    if (!animateTransition || RM) {
+      stopCurrentScreenMedia();
+      screenView = 'finder';
+      syncFinderChrome();
+      fillSidePanel();
+      await renderFinderView();
+      return;
+    }
+
+    busy = true;
+    document.body.classList.add('busy');
+    caseOut();
+
+    runAnim(
+      screenStage,
+      [
+        { opacity: 1, transform: 'scale(1)' },
+        { opacity: 0, transform: 'scale(0.86)' },
+      ],
+      { duration: d(240), easing: 'ease-in', fill: 'forwards' }
+    );
+
+    await wait(d(250));
+    clearAnim(screenStage);
+    screenStage.style.opacity = '1';
+    screenStage.style.transform = '';
+    stopCurrentScreenMedia();
+
+    screenView = 'finder';
+    syncFinderChrome();
+    await renderFinderView();
+
+    runAnim(
+      finderShell,
+      [
+        { opacity: 0, transform: 'scale(1.05)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ],
+      { duration: d(340), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
+    );
+
+    caseIn(false);
+    await wait(d(360));
+    clearAnim(finderShell);
+    finderShell.style.opacity = '';
+    finderShell.style.transform = '';
+    busy = false;
+    document.body.classList.remove('busy');
+  }
+
+  async function openCaseFromFinder(caseId: string) {
+    if (busy || mode !== 'case') return;
+    const st = getActiveStation();
+    const filtered = getFilteredCases(st.id);
+    const targetIdx = filtered.findIndex((c) => c.id === caseId);
+    if (targetIdx < 0) return;
+
+    busy = true;
+    document.body.classList.add('busy');
+    idx = targetIdx;
+    lastViewedCaseIdByStation.set(st.id, filtered[idx].id);
+
+    caseOut();
+    runAnim(
+      finderShell,
+      [
+        { opacity: 1, transform: 'scale(1)' },
+        { opacity: 0, transform: 'scale(1.06)' },
+      ],
+      { duration: d(240), easing: 'ease-in', fill: 'forwards' }
+    );
+
+    await wait(d(250));
+    clearAnim(finderShell);
+    finderShell.style.opacity = '';
+    finderShell.style.transform = '';
+
+    screenView = 'detail';
+    syncFinderChrome();
+
+    if (!RM) {
+      flashEl.animate([{ opacity: 0 }, { opacity: 0.35 }, { opacity: 0 }], {
+        duration: 420,
+        easing: 'ease-out',
+      });
+    }
+
+    const mediaEl = await renderCaseMedia(filtered[idx]);
+    if (mediaEl) {
+      runAnim(
+        mediaEl,
+        [
+          { opacity: 0, transform: 'scale(0.88)' },
+          { opacity: 1, transform: 'scale(1)' },
+        ],
+        { duration: d(420), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
+      );
+    }
+
+    caseIn(false);
+    if (window.innerWidth <= 820) place('case');
+
+    await wait(d(440));
+    busy = false;
+    document.body.classList.remove('busy');
+  }
+
+  async function swapTo(n: number) {
+    const st = getActiveStation();
+    const filtered = getFilteredCases(st.id);
+    if (busy || mode !== 'case' || filtered.length === 0) return;
+
+    if (screenView === 'finder') {
+      const target = filtered[(n + filtered.length) % filtered.length];
+      await openCaseFromFinder(target.id);
+      return;
+    }
+
+    busy = true;
+    document.body.classList.add('busy');
+
+    idx = (n + filtered.length) % filtered.length;
+    lastViewedCaseIdByStation.set(st.id, filtered[idx].id);
+    syncFinderChrome();
 
     caseOut();
     runAnim(screenStage, [{ opacity: 1 }, { opacity: 0 }], {
@@ -1075,7 +1780,7 @@ export function initPortfolioEngine(
       });
     }
 
-    const mediaEl = await renderCaseMedia(cases[idx]);
+    const mediaEl = await renderCaseMedia(filtered[idx]);
     if (mediaEl) {
       runAnim(
         mediaEl,
@@ -1087,7 +1792,7 @@ export function initPortfolioEngine(
       );
     }
 
-    caseIn(idx, false);
+    caseIn(false);
     if (window.innerWidth <= 820) place('case');
 
     await wait(d(520));
@@ -1192,15 +1897,58 @@ export function initPortfolioEngine(
     frame.classList.remove('glide');
   }
 
-  function goNext() {
-    if (mode === 'hero') void toCase(0);
-    else void swapTo((idx + 1) % cases.length);
+  function goNextCase() {
+    if (mode === 'hero') {
+      void toCase(0);
+      return;
+    }
+    const filtered = getFilteredCases();
+    if (filtered.length === 0) return;
+    if (screenView === 'finder') {
+      const remembered = lastViewedCaseIdByStation.get(getActiveStation().id);
+      const targetId =
+        remembered && filtered.some((c) => c.id === remembered) ? remembered : filtered[0].id;
+      void openCaseFromFinder(targetId);
+      return;
+    }
+    void swapTo((idx + 1) % filtered.length);
   }
 
-  function goPrev() {
-    if (mode === 'case') {
-      if (idx === 0) void toHero(GIRL_GAZE_FRAMES.length - 1);
-      else void swapTo(idx - 1);
+  function goPrevCase() {
+    if (mode !== 'case') return;
+    const filtered = getFilteredCases();
+    if (screenView === 'finder') {
+      if (stationIdx > 0) void switchToStation(stationIdx - 1, 'up');
+      else void toHero(GIRL_GAZE_FRAMES.length - 1);
+      return;
+    }
+    if (filtered.length <= 1) {
+      void enterFinder(true);
+      return;
+    }
+    if (idx === 0) {
+      void enterFinder(true);
+    } else {
+      void swapTo(idx - 1);
+    }
+  }
+
+  function scrollDownComputer() {
+    if (mode === 'hero') {
+      void toCase(0);
+      return;
+    }
+    if (stationIdx < stations.length - 1) {
+      void switchToStation(stationIdx + 1, 'down');
+    }
+  }
+
+  function scrollUpComputer() {
+    if (mode !== 'case') return;
+    if (stationIdx > 0) {
+      void switchToStation(stationIdx - 1, 'up');
+    } else {
+      void toHero(GIRL_GAZE_FRAMES.length - 1);
     }
   }
 
@@ -1233,7 +1981,6 @@ export function initPortfolioEngine(
       return;
     }
 
-    // Scrolling up reverses eyes from right to left (5 -> 4 -> 3 -> 2 -> 1)
     if (gazeIdx > 0 || heroScrollPos > 0) {
       if (now - lastGazeStepAt < 75) return;
       const clampedStep = Math.min(Math.max(-deltaY, 14), GAZE_STEP_PX);
@@ -1298,7 +2045,7 @@ export function initPortfolioEngine(
         const a = el.animate(
           [
             { opacity: 0, transform: 'translateY(-120%) rotate(8deg)', offset: 0 },
-            { opacity: 1, transform: 'translateY(0) rotate(-3deg)', offset: 0.6 },
+            { opacity: 1, transform: 'translateY(0) rotate(-2deg)', offset: 0.6 },
             { opacity: 1, transform: 'translateY(0) rotate(1.6deg)', offset: 0.8 },
             { opacity: 1, transform: 'translateY(0) rotate(0deg)', offset: 1 },
           ],
@@ -1329,23 +2076,71 @@ export function initPortfolioEngine(
       void toHero(0);
     }
   });
-  tag2.addEventListener('click', () => void toCase(0));
+  tag2.addEventListener('click', () => {
+    if (mode === 'hero') void toCase(0, 'finder');
+    else void enterFinder(true);
+  });
   tag3.addEventListener('click', () => callbacks.onToggleLanguage?.());
   tag4.addEventListener('click', (e) => e.preventDefault());
   logo.addEventListener('click', () => void toHero(0));
-  prevBtn.addEventListener('click', () => goPrev());
-  nextBtn.addEventListener('click', () => goNext());
-  screenExpandBtn?.addEventListener('click', (e) => {
+  prevBtn.addEventListener('click', () => goPrevCase());
+  nextBtn.addEventListener('click', () => goNextCase());
+
+  finderBackBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (mode === 'case' && !busy) {
-      callbacks.onOpenDetail?.(cases[idx] || STARTER_CASES[0]);
+    if (busy || mode !== 'case') return;
+    if (screenView === 'detail') {
+      void enterFinder(true);
+    } else if (selectedTagKey !== 'ALL') {
+      selectedTagKey = 'ALL';
+      idx = 0;
+      fillSidePanel();
+      void renderFinderView();
+    } else if (stationIdx > 0) {
+      void switchToStation(stationIdx - 1, 'up');
     }
   });
-  screenHit.addEventListener('click', () => goNext());
+
+  finderFwdBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (busy || mode !== 'case' || screenView !== 'finder') return;
+    const filtered = getFilteredCases();
+    if (filtered.length === 0) return;
+    const remembered = lastViewedCaseIdByStation.get(getActiveStation().id);
+    const targetId =
+      remembered && filtered.some((c) => c.id === remembered) ? remembered : filtered[0].id;
+    void openCaseFromFinder(targetId);
+  });
+
+  descKey?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (busy || mode !== 'case') return;
+    const st = getActiveStation();
+    const filtered = getFilteredCases(st.id);
+    if (screenView === 'detail' && filtered[idx]) {
+      const loc = resolveLocalizedCase(filtered[idx]);
+      const k = normalizeTagKey(loc.keyLabel || '');
+      void enterFinder(true, k || 'ALL');
+    } else if (screenView === 'finder' && selectedTagKey !== 'ALL') {
+      selectedTagKey = 'ALL';
+      fillSidePanel();
+      void renderFinderView();
+    }
+  });
+
+  screenExpandBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (mode === 'case' && screenView === 'detail' && !busy) {
+      const filtered = getFilteredCases();
+      if (filtered[idx]) callbacks.onOpenDetail?.(filtered[idx]);
+    }
+  });
+
+  screenHit.addEventListener('click', () => goNextCase());
   screenHit.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      goNext();
+      goNextCase();
     }
   });
 
@@ -1354,6 +2149,20 @@ export function initPortfolioEngine(
     'wheel',
     (e) => {
       if (modalOpen) return;
+
+      // Allow scrolling inside .finder-grid or .finder-sidebar when overflowing
+      if (mode === 'case' && screenView === 'finder') {
+        const target = e.target as HTMLElement | null;
+        const gridEl = target?.closest('.finder-grid') as HTMLElement | null;
+        if (gridEl && gridEl.scrollHeight > gridEl.clientHeight + 2) {
+          const atTop = gridEl.scrollTop <= 1;
+          const atBottom = gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 2;
+          if ((e.deltaY < 0 && !atTop) || (e.deltaY > 0 && !atBottom)) {
+            return; // native scroll inside Finder grid
+          }
+        }
+      }
+
       e.preventDefault();
       const now = performance.now();
       if (busy || now < wheelLock) return;
@@ -1363,9 +2172,9 @@ export function initPortfolioEngine(
         return;
       }
       if (Math.abs(e.deltaY) < 18) return;
-      wheelLock = now + 900;
-      if (e.deltaY > 0) goNext();
-      else goPrev();
+      wheelLock = now + 750;
+      if (e.deltaY > 0) scrollDownComputer();
+      else scrollUpComputer();
     },
     { passive: false }
   );
@@ -1393,6 +2202,13 @@ export function initPortfolioEngine(
     'touchmove',
     (e) => {
       if (modalOpen) return;
+      if (mode === 'case' && screenView === 'finder') {
+        const target = e.target as HTMLElement | null;
+        const gridEl = target?.closest('.finder-grid') as HTMLElement | null;
+        if (gridEl && gridEl.scrollHeight > gridEl.clientHeight + 2) {
+          return;
+        }
+      }
       e.preventDefault();
       if (!tActive || busy || mode !== 'hero' || e.touches.length !== 1) return;
       const dy = e.touches[0].clientY - ty;
@@ -1427,12 +2243,12 @@ export function initPortfolioEngine(
         }
         return;
       }
-      if (Math.abs(dy) >= 40 && Math.abs(dy) >= Math.abs(dx)) {
-        if (dy < 0) goNext();
-        else goPrev();
+      if (Math.abs(dy) >= 45 && Math.abs(dy) >= Math.abs(dx)) {
+        if (dy < 0) scrollDownComputer();
+        else scrollUpComputer();
       } else if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) {
-        if (dx < 0) goNext();
-        else goPrev();
+        if (dx < 0) goNextCase();
+        else goPrevCase();
       }
     },
     { passive: true }
@@ -1471,12 +2287,21 @@ export function initPortfolioEngine(
       return;
     }
 
-    if (k === 'ArrowDown' || k === 'PageDown' || k === ' ' || k === 'ArrowRight') {
+    if (k === 'ArrowDown' || k === 'PageDown') {
       e.preventDefault();
-      goNext();
-    } else if (k === 'ArrowUp' || k === 'PageUp' || k === 'ArrowLeft') {
+      scrollDownComputer();
+    } else if (k === 'ArrowUp' || k === 'PageUp') {
       e.preventDefault();
-      goPrev();
+      scrollUpComputer();
+    } else if (k === 'ArrowRight' || k === ' ') {
+      e.preventDefault();
+      goNextCase();
+    } else if (k === 'ArrowLeft') {
+      e.preventDefault();
+      goPrevCase();
+    } else if (k === 'Escape' && screenView === 'detail') {
+      e.preventDefault();
+      void enterFinder(true);
     }
   });
 
@@ -1515,19 +2340,41 @@ export function initPortfolioEngine(
     if (mode === 'case') fitTicketTitle();
   });
 
-  Promise.race([Promise.all([fontsReady, plateReady, cutFramesReady]), wait(2500)]).then(startEntrance);
+  Promise.race([Promise.all([fontsReady, plateReady, cutFramesReady]), wait(2500)]).then(
+    startEntrance
+  );
   setTimeout(startEntrance, 4000);
 
   return {
     setCases(items: PortfolioCase[]) {
       cases = items.length > 0 ? items : [...STARTER_CASES];
-      if (idx >= cases.length) idx = cases.length - 1;
       if (mode === 'case' && !busy) {
-        fillCase(idx);
+        const filtered = getFilteredCases();
+        if (idx >= filtered.length) idx = Math.max(0, filtered.length - 1);
+        renderStationDock();
+        syncFinderChrome();
+        fillSidePanel();
         getDescChildren().forEach((el) => {
           el.style.opacity = '1';
         });
-        void renderCaseMedia(cases[idx]);
+        if (screenView === 'finder' || filtered.length === 0) {
+          screenView = 'finder';
+          syncFinderChrome();
+          fillSidePanel();
+          void renderFinderView();
+        } else {
+          void renderCaseMedia(filtered[idx]);
+        }
+      }
+    },
+    setStations(items: ComputerStation[]) {
+      stations = items.length > 0 ? items : [...DEFAULT_STATIONS];
+      if (stationIdx >= stations.length) stationIdx = Math.max(0, stations.length - 1);
+      renderStationDock();
+      if (mode === 'case' && !busy) {
+        syncFinderChrome();
+        fillSidePanel();
+        if (screenView === 'finder') void renderFinderView();
       }
     },
     setLanguage(nextLang: Lang) {
@@ -1538,12 +2385,44 @@ export function initPortfolioEngine(
       modalOpen = open;
     },
     async jumpToCase(caseId: string) {
-      const found = cases.findIndex((c) => c.id === caseId);
-      const target = found >= 0 ? found : 0;
+      const foundCase = cases.find((c) => c.id === caseId);
+      if (!foundCase) {
+        await toCase(0);
+        return;
+      }
+      const stId = foundCase.stationId || 'station_1';
+      let targetStIdx = stations.findIndex((s) => s.id === stId);
+      if (targetStIdx < 0) targetStIdx = 0;
+
+      const stCases = cases.filter((c) => (c.stationId || 'station_1') === stations[targetStIdx].id);
+      const caseIndexInSt = Math.max(
+        0,
+        stCases.findIndex((c) => c.id === caseId)
+      );
+
       if (mode === 'hero') {
-        await toCase(target);
+        await toCase(targetStIdx, 'detail', caseIndexInSt, 'ALL');
+      } else if (targetStIdx !== stationIdx || selectedTagKey !== 'ALL') {
+        await switchToStation(
+          targetStIdx,
+          targetStIdx >= stationIdx ? 'down' : 'up',
+          'detail',
+          caseId,
+          'ALL'
+        );
+      } else if (screenView === 'finder') {
+        await openCaseFromFinder(caseId);
       } else {
-        await swapTo(target);
+        await swapTo(caseIndexInSt);
+      }
+    },
+    async jumpToStation(stationId: string) {
+      let targetStIdx = stations.findIndex((s) => s.id === stationId);
+      if (targetStIdx < 0) targetStIdx = 0;
+      if (mode === 'hero') {
+        await toCase(targetStIdx);
+      } else if (targetStIdx !== stationIdx) {
+        await switchToStation(targetStIdx, targetStIdx > stationIdx ? 'down' : 'up');
       }
     },
     toHero: () => toHero(0),

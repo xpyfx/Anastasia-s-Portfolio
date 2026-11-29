@@ -28,6 +28,16 @@ export const UI_COPY: Record<
     fullscreenOpen: string;
     fullscreenExit: string;
     closeLabel: string;
+    finderBack: string;
+    finderForward: string;
+    finderAllTag: string;
+    finderEmptyTitle: string;
+    finderEmptySub: string;
+    finderItemsCount: (n: number) => string;
+    finderComputersHeading: string;
+    finderTagsHeading: string;
+    finderWorksWord: string;
+    stationPrefix: string;
   }
 > = {
   zh: {
@@ -56,6 +66,16 @@ export const UI_COPY: Record<
     fullscreenOpen: '全螢幕檢視',
     fullscreenExit: '退出全螢幕',
     closeLabel: '關閉',
+    finderBack: '回前頁',
+    finderForward: '前進',
+    finderAllTag: '全部作品',
+    finderEmptyTitle: '此分類尚無公開作品',
+    finderEmptySub: '可點選左側其他電腦展示區或 // 分類標籤',
+    finderItemsCount: (n: number) => `${n} 件作品`,
+    finderComputersHeading: '電腦展示區',
+    finderTagsHeading: '// 分類篩選',
+    finderWorksWord: 'WORKS',
+    stationPrefix: 'MAC',
   },
   en: {
     navStudio: 'my studio',
@@ -83,6 +103,16 @@ export const UI_COPY: Record<
     fullscreenOpen: 'Fullscreen view',
     fullscreenExit: 'Exit fullscreen',
     closeLabel: 'Close',
+    finderBack: 'Back',
+    finderForward: 'Forward',
+    finderAllTag: 'All Works',
+    finderEmptyTitle: 'No published works yet',
+    finderEmptySub: 'Choose another computer or // tag from the sidebar',
+    finderItemsCount: (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`,
+    finderComputersHeading: 'Computers',
+    finderTagsHeading: '// Categories',
+    finderWorksWord: 'WORKS',
+    stationPrefix: 'MAC',
   },
 };
 

@@ -8,6 +8,7 @@ import {
   FileText,
   Film,
   Image as ImageIcon,
+  Laptop,
   Link2,
   Lock,
   LogOut,
@@ -37,14 +38,19 @@ import {
   removeAuthorizedEditor,
   sanitizeHttpUrl,
   savePortfolioCase,
+  saveStation,
+  seedDefaultStationsIfNeeded,
   seedStarterCasesIfNeeded,
   subscribeEditors,
   updateCaseSortOrder,
+  updateStationSortOrder,
   type AuthorizedEditor,
   type CloudLinkItem,
+  type ComputerStation,
   type MediaType,
   type PortfolioAssetMeta,
   type PortfolioCase,
+  type StationViewMode,
 } from './portfolio-store';
 
 interface StudioCMSProps {
@@ -55,7 +61,9 @@ interface StudioCMSProps {
   isOwner: boolean;
   isRootOwner: boolean;
   cases: PortfolioCase[];
+  stations: ComputerStation[];
   onPreviewCase: (caseId: string) => void;
+  onPreviewStation?: (stationId: string) => void;
 }
 
 interface ExistingAssetItem {
@@ -72,11 +80,27 @@ export function StudioCMS({
   isOwner,
   isRootOwner,
   cases,
+  stations,
   onPreviewCase,
+  onPreviewStation,
 }: StudioCMSProps) {
-  const [tab, setTab] = useState<'list' | 'compose' | 'access'>('list');
+  const [tab, setTab] = useState<'list' | 'compose' | 'stations' | 'access'>('list');
+  const [listStationFilter, setListStationFilter] = useState<string>('ALL');
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+
+  // Station editor state
+  const [editingStationId, setEditingStationId] = useState<string | null>(null);
+  const [isCreatingStation, setIsCreatingStation] = useState(false);
+  const [stTitleZh, setStTitleZh] = useState('');
+  const [stTitleEn, setStTitleEn] = useState('');
+  const [stSubtitleZh, setStSubtitleZh] = useState('');
+  const [stSubtitleEn, setStSubtitleEn] = useState('');
+  const [stDefaultView, setStDefaultView] = useState<StationViewMode>('finder');
+  const [stVisible, setStVisible] = useState(true);
+  const [savingStation, setSavingStation] = useState(false);
+  const [seedingStations, setSeedingStations] = useState(false);
+  const [stationError, setStationError] = useState<string | null>(null);
 
   // Access management state (Root Owner only)
   const [editors, setEditors] = useState<AuthorizedEditor[]>([]);
@@ -86,6 +110,7 @@ export function StudioCMS({
 
   // Form state
   const [editingItem, setEditingItem] = useState<PortfolioCase | null>(null);
+  const [stationId, setStationId] = useState<string>('station_1');
   const [title, setTitle] = useState('');
   const [row1, setRow1] = useState('');
   const [row2, setRow2] = useState('');
@@ -176,6 +201,11 @@ export function StudioCMS({
 
   const resetForm = () => {
     setEditingItem(null);
+    setStationId(
+      listStationFilter !== 'ALL'
+        ? listStationFilter
+        : stations[0]?.id || 'station_1'
+    );
     setTitle('');
     setRow1('');
     setRow2('');
@@ -201,6 +231,7 @@ export function StudioCMS({
 
   const startEdit = async (item: PortfolioCase) => {
     setEditingItem(item);
+    setStationId(item.stationId || stations[0]?.id || 'station_1');
     setTitle(item.title);
     setRow1(item.row1);
     setRow2(item.row2);
@@ -400,6 +431,7 @@ export function StudioCMS({
             ? description.trim()
             : `— ${description.trim()}`,
           mediaType,
+          stationId,
           videoUrl,
           newVideoFile,
           youtubeUrl,
@@ -425,11 +457,17 @@ export function StudioCMS({
     }
   };
 
+  const liveCasesOnly = cases.filter((c) => !c.isStarterFallback);
+  const filteredListCases =
+    listStationFilter === 'ALL'
+      ? liveCasesOnly
+      : liveCasesOnly.filter((c) => (c.stationId || 'station_1') === listStationFilter);
+
   const handleMoveOrder = async (index: number, dir: -1 | 1) => {
     const targetIdx = index + dir;
-    if (targetIdx < 0 || targetIdx >= cases.length) return;
-    const a = cases[index];
-    const b = cases[targetIdx];
+    if (targetIdx < 0 || targetIdx >= filteredListCases.length) return;
+    const a = filteredListCases[index];
+    const b = filteredListCases[targetIdx];
     await Promise.all([
       updateCaseSortOrder(a.id, b.sortOrder),
       updateCaseSortOrder(b.id, a.sortOrder),
@@ -446,7 +484,101 @@ export function StudioCMS({
     }
   };
 
-  const liveCasesOnly = cases.filter((c) => !c.isStarterFallback);
+  const startEditStation = (st: ComputerStation) => {
+    setIsCreatingStation(false);
+    setEditingStationId(st.id);
+    setStTitleZh(st.titleZh);
+    setStTitleEn(st.titleEn);
+    setStSubtitleZh(st.subtitleZh);
+    setStSubtitleEn(st.subtitleEn);
+    setStDefaultView(st.defaultView);
+    setStVisible(st.visible);
+    setStationError(null);
+  };
+
+  const startNewStation = () => {
+    setEditingStationId(null);
+    setIsCreatingStation(true);
+    setStTitleZh('');
+    setStTitleEn('');
+    setStSubtitleZh('');
+    setStSubtitleEn('');
+    setStDefaultView('finder');
+    setStVisible(true);
+    setStationError(null);
+  };
+
+  const handleSaveStation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !isOwner) return;
+    if (!stTitleZh.trim()) {
+      setStationError('請輸入電腦展示區中文名稱');
+      return;
+    }
+    setSavingStation(true);
+    setStationError(null);
+    try {
+      const existing = editingStationId
+        ? stations.find((s) => s.id === editingStationId)
+        : undefined;
+      const isPersisted = Boolean(existing && existing.ownerId !== 'starter');
+      const maxOrder = stations.reduce((m, s) => Math.max(m, s.sortOrder), 0);
+      await saveStation(
+        {
+          id: existing?.id || '',
+          titleZh: stTitleZh.trim(),
+          titleEn: (stTitleEn.trim() || stTitleZh.trim()).toUpperCase(),
+          subtitleZh: stSubtitleZh.trim(),
+          subtitleEn: stSubtitleEn.trim(),
+          defaultView: stDefaultView,
+          visible: stVisible,
+          sortOrder: existing ? existing.sortOrder : maxOrder + 1,
+        },
+        user.uid,
+        isPersisted
+      );
+      setEditingStationId(null);
+      setIsCreatingStation(false);
+    } catch (err) {
+      setStationError(err instanceof Error ? err.message : '儲存電腦展示區失敗');
+    } finally {
+      setSavingStation(false);
+    }
+  };
+
+  const handleMoveStationOrder = async (index: number, dir: -1 | 1) => {
+    const targetIdx = index + dir;
+    if (targetIdx < 0 || targetIdx >= stations.length || !user) return;
+    // Ensure starter stations are persisted before swapping order
+    const hasStarterOnly = stations.some((s) => s.ownerId === 'starter');
+    if (hasStarterOnly) {
+      await seedDefaultStationsIfNeeded(user.uid, false);
+    }
+    const a = stations[index];
+    const b = stations[targetIdx];
+    await Promise.all([
+      updateStationSortOrder(a.id, b.sortOrder),
+      updateStationSortOrder(b.id, a.sortOrder),
+    ]);
+  };
+
+  const handleSeedStations = async () => {
+    if (!user || !isOwner) return;
+    setSeedingStations(true);
+    try {
+      await seedDefaultStationsIfNeeded(user.uid, true);
+    } finally {
+      setSeedingStations(false);
+    }
+  };
+
+  const stationNameMap = useMemo(() => {
+    const m = new Map<string, string>();
+    stations.forEach((s, i) => {
+      m.set(s.id, `${String(i + 1).padStart(2, '0')} ${s.titleZh}`);
+    });
+    return m;
+  }, [stations]);
 
   return (
     <>
@@ -582,7 +714,7 @@ export function StudioCMS({
             </div>
 
             {/* Tabs */}
-            <div className="flex items-center gap-2 border-b border-white/10 px-5 py-2.5">
+            <div className="flex flex-wrap items-center gap-2 border-b border-white/10 px-5 py-2.5">
               <button
                 type="button"
                 onClick={() => setTab('list')}
@@ -602,6 +734,18 @@ export function StudioCMS({
                 }`}
               >
                 {editingItem ? '編輯作品' : '發佈新作品'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('stations')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  tab === 'stations'
+                    ? 'bg-sky-400/20 text-sky-200'
+                    : 'text-white/60 hover:text-white'
+                }`}
+              >
+                <Laptop className="h-3.5 w-3.5" />
+                電腦展示區 ({stations.length})
               </button>
               {isRootOwner && (
                 <button
@@ -725,8 +869,281 @@ export function StudioCMS({
                     )}
                   </div>
                 </div>
+              ) : tab === 'stations' ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-300/20 bg-sky-400/10 p-4 text-xs text-white/85">
+                    <div className="max-w-md leading-relaxed">
+                      <div className="font-bold text-sky-200">
+                        多台電腦展示區排序與預設畫面設定
+                      </div>
+                      <p className="mt-1 text-white/75">
+                        訪客向下滾動時會依序切換這裡排列的每台筆電（1 → 2 → 3 → 4）。可隨時調整上下順序、中英文名稱及進入時預設顯示 Finder 縮圖或直接全畫面展示。
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={startNewStation}
+                        className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-[#081d38] hover:bg-[#cfe5ff]"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> 新增電腦展示區
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleSeedStations()}
+                        disabled={seedingStations}
+                        className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-white/85 hover:bg-white/10 disabled:opacity-50"
+                      >
+                        {seedingStations ? '還原中...' : '重置預設 4 台'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {(editingStationId || isCreatingStation) && (
+                    <form
+                      onSubmit={handleSaveStation}
+                      className="space-y-3 rounded-xl border border-sky-300/35 bg-white/8 p-4"
+                    >
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-sm font-bold text-white">
+                          {isCreatingStation ? '新增電腦展示區' : '編輯電腦展示區'}
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingStationId(null);
+                            setIsCreatingStation(false);
+                          }}
+                          className="text-xs text-white/60 hover:text-white"
+                        >
+                          取消
+                        </button>
+                      </div>
+
+                      {stationError && (
+                        <div className="rounded-lg border border-red-400/30 bg-red-500/15 px-3 py-2 text-xs text-red-200">
+                          {stationError}
+                        </div>
+                      )}
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label className="block text-xs font-semibold text-white/70">
+                            中文展示名稱 *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            maxLength={40}
+                            value={stTitleZh}
+                            onChange={(e) => setStTitleZh(e.target.value)}
+                            placeholder="例如：網頁設計"
+                            className="mt-1 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-sky-300 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-white/70">
+                            英文名稱（Language EN）
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={40}
+                            value={stTitleEn}
+                            onChange={(e) => setStTitleEn(e.target.value)}
+                            placeholder="例如：WEB DESIGN"
+                            className="mt-1 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-sky-300 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-white/70">
+                            中文副標說明
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={stSubtitleZh}
+                            onChange={(e) => setStSubtitleZh(e.target.value)}
+                            placeholder="互動網頁・UI/UX 與數位體驗"
+                            className="mt-1 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-xs text-white focus:border-sky-300 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-white/70">
+                            英文副標說明
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={stSubtitleEn}
+                            onChange={(e) => setStSubtitleEn(e.target.value)}
+                            placeholder="Interactive web builds & UI/UX"
+                            className="mt-1 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-xs text-white focus:border-sky-300 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label className="block text-xs font-semibold text-white/70">
+                            切換至此電腦時的預設顯示方式
+                          </label>
+                          <select
+                            value={stDefaultView}
+                            onChange={(e) => setStDefaultView(e.target.value as StationViewMode)}
+                            className="mt-1 w-full rounded-lg border border-white/15 bg-[#091c36] px-3 py-2 text-xs text-white focus:border-sky-300 focus:outline-none"
+                          >
+                            <option value="finder">Finder 縮圖總覽（點擊作品後放大）</option>
+                            <option value="featured">直接展示第一件作品（可點左上角回前頁）</option>
+                          </select>
+                        </div>
+                        <div className="flex items-end pb-1.5">
+                          <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-white/85">
+                            <input
+                              type="checkbox"
+                              checked={stVisible}
+                              onChange={(e) => setStVisible(e.target.checked)}
+                              className="h-4 w-4 accent-sky-400"
+                            />
+                            <span>在前台顯示此電腦展示區</span>
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button
+                          type="submit"
+                          disabled={savingStation}
+                          className="rounded-lg bg-white px-4 py-2 text-xs font-bold text-[#081d38] hover:bg-[#cfe5ff] disabled:opacity-50"
+                        >
+                          {savingStation ? '儲存中...' : '儲存電腦設定'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  <div className="space-y-2.5">
+                    {stations.map((st, sIdx) => {
+                      const count = liveCasesOnly.filter(
+                        (c) => (c.stationId || 'station_1') === st.id
+                      ).length;
+                      return (
+                        <div
+                          key={st.id}
+                          className="flex flex-col gap-3 rounded-xl border border-white/12 bg-white/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                              <span className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-white">
+                                MAC {String(sIdx + 1).padStart(2, '0')}
+                              </span>
+                              <span
+                                className={`rounded px-1.5 py-0.5 ${
+                                  st.visible
+                                    ? 'bg-sky-400/20 text-sky-200'
+                                    : 'bg-amber-400/20 text-amber-200'
+                                }`}
+                              >
+                                {st.visible ? '已顯示' : '隱藏'}
+                              </span>
+                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-white/75">
+                                {st.defaultView === 'finder' ? '預設 Finder 縮圖' : '預設直接播放'}
+                              </span>
+                              <span className="text-white/60">· {count} 件作品</span>
+                            </div>
+                            <h3 className="mt-1 text-base font-bold text-white">
+                              {st.titleZh}{' '}
+                              <span className="text-xs font-medium text-white/55">
+                                / {st.titleEn}
+                              </span>
+                            </h3>
+                            <p className="mt-0.5 truncate text-xs text-white/65">
+                              {st.subtitleZh}
+                            </p>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleMoveStationOrder(sIdx, -1)}
+                              disabled={sIdx === 0}
+                              className="rounded-lg border border-white/15 p-1.5 text-white/70 hover:bg-white/10 disabled:opacity-30"
+                              title="上移順序"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleMoveStationOrder(sIdx, 1)}
+                              disabled={sIdx === stations.length - 1}
+                              className="rounded-lg border border-white/15 p-1.5 text-white/70 hover:bg-white/10 disabled:opacity-30"
+                              title="下移順序"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                            {st.visible && onPreviewStation && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose();
+                                  onPreviewStation(st.id);
+                                }}
+                                className="rounded-lg border border-white/15 p-1.5 text-white/80 hover:bg-white/10"
+                                title="前往此電腦預覽"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => startEditStation(st)}
+                              className="rounded-lg border border-white/15 p-1.5 text-sky-200 hover:bg-white/10"
+                              title="編輯此電腦"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               ) : tab === 'list' ? (
                 <div className="space-y-3">
+                  {/* Station Filter Bar */}
+                  <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setListStationFilter('ALL')}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                        listStationFilter === 'ALL'
+                          ? 'bg-white text-[#081d38]'
+                          : 'border border-white/15 bg-white/5 text-white/75 hover:text-white'
+                      }`}
+                    >
+                      全部電腦 ({liveCasesOnly.length})
+                    </button>
+                    {stations.map((st, sIdx) => {
+                      const cnt = liveCasesOnly.filter(
+                        (c) => (c.stationId || 'station_1') === st.id
+                      ).length;
+                      const active = listStationFilter === st.id;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => setListStationFilter(st.id)}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                            active
+                              ? 'bg-white text-[#081d38]'
+                              : 'border border-white/15 bg-white/5 text-white/75 hover:text-white'
+                          }`}
+                        >
+                          {String(sIdx + 1).padStart(2, '0')} {st.titleZh} ({cnt})
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   {liveCasesOnly.length === 0 && (
                     <div className="rounded-xl border border-white/10 bg-white/5 p-5 text-center">
                       <p className="text-sm text-white/80">
@@ -755,7 +1172,13 @@ export function StudioCMS({
                     </div>
                   )}
 
-                  {liveCasesOnly.map((item, idx) => (
+                  {filteredListCases.length === 0 && liveCasesOnly.length > 0 && (
+                    <div className="rounded-xl border border-white/10 bg-white/5 p-5 text-center text-xs text-white/70">
+                      此電腦展示區尚未加入作品，點擊上方「新增作品」即可指派至此電腦。
+                    </div>
+                  )}
+
+                  {filteredListCases.map((item, idx) => (
                     <div
                       key={item.id}
                       className="flex flex-col gap-3 rounded-xl border border-white/12 bg-white/5 p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -770,6 +1193,9 @@ export function StudioCMS({
                             }`}
                           >
                             {item.published ? '已公開' : '草稿'}
+                          </span>
+                          <span className="rounded bg-white/12 px-1.5 py-0.5 text-sky-100">
+                            {stationNameMap.get(item.stationId || 'station_1') || '01 動態與視覺'}
                           </span>
                           <span className="text-white/55 uppercase">{item.mediaType}</span>
                           {item.imageAssetIds.length > 0 && (
@@ -803,7 +1229,7 @@ export function StudioCMS({
                         <button
                           type="button"
                           onClick={() => void handleMoveOrder(idx, 1)}
-                          disabled={idx === liveCasesOnly.length - 1}
+                          disabled={idx === filteredListCases.length - 1}
                           className="rounded-lg border border-white/15 p-1.5 text-white/70 hover:bg-white/10 disabled:opacity-30"
                           title="下移"
                         >
@@ -863,6 +1289,24 @@ export function StudioCMS({
                       {formError}
                     </div>
                   )}
+
+                  {/* Station Assignment */}
+                  <div>
+                    <label className="block text-xs font-semibold text-white/70">
+                      所屬電腦展示區 *
+                    </label>
+                    <select
+                      value={stationId}
+                      onChange={(e) => setStationId(e.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#091c36] px-3 py-2 text-sm text-white focus:border-sky-300 focus:outline-none"
+                    >
+                      {stations.map((st, sIdx) => (
+                        <option key={st.id} value={st.id}>
+                          MAC {String(sIdx + 1).padStart(2, '0')} · {st.titleZh}（{st.titleEn}）
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
                   {/* Primary Media Format */}
                   <div>
