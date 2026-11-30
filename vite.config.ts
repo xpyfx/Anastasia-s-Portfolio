@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/Anastasia-s-Portfolio/',
+    base: process.env.GITHUB_ACTIONS ? '/Anastasia-s-Portfolio/' : '/',
     plugins: [
       react(),
       tailwindcss(),
