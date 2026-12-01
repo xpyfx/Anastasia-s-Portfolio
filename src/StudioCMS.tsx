@@ -72,6 +72,43 @@ interface ExistingAssetItem {
   previewUrl?: string;
 }
 
+const SAVED_ROW2_STORAGE_KEY = 'haldoren_saved_row2_v1';
+const SAVED_KEYLABEL_STORAGE_KEY = 'haldoren_saved_keylabels_v1';
+
+function readSavedFieldHistory(storageKey: string): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((v): v is string => typeof v === 'string')
+      .map((v) => v.trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function appendSavedFieldHistory(storageKey: string, value: string): string[] {
+  const trimmed = value.trim();
+  const existing = readSavedFieldHistory(storageKey);
+  if (!trimmed) return existing;
+  const deduped = [
+    trimmed,
+    ...existing.filter((item) => item.toLowerCase() !== trimmed.toLowerCase()),
+  ].slice(0, 50);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(deduped));
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }
+  return deduped;
+}
+
 export function StudioCMS({
   open,
   onClose,
@@ -116,6 +153,14 @@ export function StudioCMS({
   const [row2, setRow2] = useState('');
   const [row3, setRow3] = useState(String(new Date().getFullYear()));
   const [keyLabel, setKeyLabel] = useState('');
+  const [isCustomRow2, setIsCustomRow2] = useState(false);
+  const [isCustomKeyLabel, setIsCustomKeyLabel] = useState(false);
+  const [localRow2History, setLocalRow2History] = useState<string[]>(() =>
+    readSavedFieldHistory(SAVED_ROW2_STORAGE_KEY)
+  );
+  const [localKeyLabelHistory, setLocalKeyLabelHistory] = useState<string[]>(() =>
+    readSavedFieldHistory(SAVED_KEYLABEL_STORAGE_KEY)
+  );
   const [description, setDescription] = useState('');
   const [mediaType, setMediaType] = useState<MediaType>('image');
   const [videoUrl, setVideoUrl] = useState('');
@@ -144,6 +189,48 @@ export function StudioCMS({
   const imgInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
+  const row2InputRef = useRef<HTMLInputElement>(null);
+  const keyLabelInputRef = useRef<HTMLInputElement>(null);
+
+  const savedRow2Options = useMemo(() => {
+    const live = cases.filter((c) => !c.isStarterFallback);
+    const orderedCandidates = [
+      ...live.filter((c) => (c.stationId || 'station_1') === stationId).map((c) => c.row2),
+      ...live.filter((c) => (c.stationId || 'station_1') !== stationId).map((c) => c.row2),
+      ...localRow2History,
+    ];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const raw of orderedCandidates) {
+      const trimmed = (raw || '').trim();
+      if (!trimmed) continue;
+      const norm = trimmed.toLowerCase();
+      if (seen.has(norm)) continue;
+      seen.add(norm);
+      result.push(trimmed);
+    }
+    return result;
+  }, [cases, stationId, localRow2History]);
+
+  const savedKeyLabelOptions = useMemo(() => {
+    const live = cases.filter((c) => !c.isStarterFallback);
+    const orderedCandidates = [
+      ...live.filter((c) => (c.stationId || 'station_1') === stationId).map((c) => c.keyLabel),
+      ...live.filter((c) => (c.stationId || 'station_1') !== stationId).map((c) => c.keyLabel),
+      ...localKeyLabelHistory,
+    ];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const raw of orderedCandidates) {
+      const trimmed = (raw || '').trim();
+      if (!trimmed) continue;
+      const norm = trimmed.toLowerCase();
+      if (seen.has(norm)) continue;
+      seen.add(norm);
+      result.push(trimmed);
+    }
+    return result;
+  }, [cases, stationId, localKeyLabelHistory]);
 
   const ytPreviewId = useMemo(() => extractYouTubeId(youtubeUrl), [youtubeUrl]);
   const ytPreviewThumb = useMemo(() => buildYouTubeThumb(ytPreviewId), [ytPreviewId]);
@@ -211,6 +298,8 @@ export function StudioCMS({
     setRow2('');
     setRow3(String(new Date().getFullYear()));
     setKeyLabel('');
+    setIsCustomRow2(false);
+    setIsCustomKeyLabel(false);
     setDescription('');
     setMediaType('image');
     setVideoUrl('');
@@ -234,9 +323,23 @@ export function StudioCMS({
     setStationId(item.stationId || stations[0]?.id || 'station_1');
     setTitle(item.title);
     setRow1(item.row1);
+    const trimmedRow2 = (item.row2 || '').trim();
+    const trimmedKeyLabel = (item.keyLabel || '').trim();
     setRow2(item.row2);
     setRow3(item.row3);
     setKeyLabel(item.keyLabel);
+    setIsCustomRow2(
+      Boolean(
+        trimmedRow2 &&
+          !savedRow2Options.some((opt) => opt.toLowerCase() === trimmedRow2.toLowerCase())
+      )
+    );
+    setIsCustomKeyLabel(
+      Boolean(
+        trimmedKeyLabel &&
+          !savedKeyLabelOptions.some((opt) => opt.toLowerCase() === trimmedKeyLabel.toLowerCase())
+      )
+    );
     setDescription(item.description);
     setMediaType(item.mediaType);
     setVideoUrl(item.videoUrl);
@@ -342,9 +445,9 @@ export function StudioCMS({
       setFormError('僅支援 PDF、DOCX、XLSX（含 DOC/XLS）檔案');
       return;
     }
-    const oversized = valid.find((f) => f.size > 6 * 1024 * 1024);
+    const oversized = valid.find((f) => f.size > 25 * 1024 * 1024);
     if (oversized) {
-      setFormError(`檔案「${oversized.name}」超過 6MB 上限`);
+      setFormError(`檔案「${oversized.name}」超過 25MB 上限`);
       return;
     }
     setFormError(null);
@@ -361,8 +464,8 @@ export function StudioCMS({
       setFormError('僅支援 MP4、WEBM 或 MOV 影片格式');
       return;
     }
-    if (file.size > 6 * 1024 * 1024) {
-      setFormError(`影片「${file.name}」超過 6MB 上限（建議壓縮成短循環 MP4，或改用 YouTube 連結）`);
+    if (file.size > 25 * 1024 * 1024) {
+      setFormError(`影片「${file.name}」超過 25MB 上限（建議壓縮成短循環 MP4，或改用 YouTube 連結）`);
       return;
     }
     setFormError(null);
@@ -419,14 +522,17 @@ export function StudioCMS({
         ? editingItem.sortOrder
         : cases.reduce((min, c) => Math.min(min, c.sortOrder), 1) - 1;
 
+      const trimmedRow2 = row2.trim();
+      const trimmedKeyLabel = keyLabel.trim();
+
       await savePortfolioCase(
         {
           id: editingItem?.id,
           title,
           row1: row1 || 'HALDOREN STUDIO',
-          row2: row2 || mediaType.toUpperCase(),
+          row2: trimmedRow2 || mediaType.toUpperCase(),
           row3: row3 || String(new Date().getFullYear()),
-          keyLabel: keyLabel || `// ${title.trim().toLowerCase().slice(0, 28)}`,
+          keyLabel: trimmedKeyLabel || `// ${title.trim().toLowerCase().slice(0, 28)}`,
           description: description.trim().startsWith('—')
             ? description.trim()
             : `— ${description.trim()}`,
@@ -447,6 +553,15 @@ export function StudioCMS({
         user.uid,
         Boolean(editingItem)
       );
+
+      if (trimmedRow2) {
+        setLocalRow2History(appendSavedFieldHistory(SAVED_ROW2_STORAGE_KEY, trimmedRow2));
+      }
+      if (trimmedKeyLabel) {
+        setLocalKeyLabelHistory(
+          appendSavedFieldHistory(SAVED_KEYLABEL_STORAGE_KEY, trimmedKeyLabel)
+        );
+      }
 
       resetForm();
       setTab('list');
@@ -1373,50 +1488,142 @@ export function StudioCMS({
                         className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-sky-300 focus:outline-none"
                       />
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
+                    <div>
+                      <label className="block text-xs font-semibold text-white/70">
+                        年份（第 3 行）
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={row3}
+                        onChange={(e) => setRow3(e.target.value)}
+                        placeholder="2026"
+                        className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-sky-300 focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <div className="flex items-center justify-between gap-2">
                         <label className="block text-xs font-semibold text-white/70">
                           分類（第 2 行）
                         </label>
+                        {savedRow2Options.length > 0 && (
+                          <span className="text-[11px] text-sky-300/75">
+                            已記憶 {savedRow2Options.length} 組分類
+                          </span>
+                        )}
+                      </div>
+                      {savedRow2Options.length > 0 && (
+                        <select
+                          value={
+                            isCustomRow2
+                              ? '__CUSTOM__'
+                              : savedRow2Options.find(
+                                  (opt) => opt.toLowerCase() === row2.trim().toLowerCase()
+                                ) || ''
+                          }
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === '__CUSTOM__') {
+                              setIsCustomRow2(true);
+                              if (
+                                savedRow2Options.some(
+                                  (opt) => opt.toLowerCase() === row2.trim().toLowerCase()
+                                )
+                              ) {
+                                setRow2('');
+                              }
+                              window.setTimeout(() => row2InputRef.current?.focus(), 20);
+                            } else {
+                              setIsCustomRow2(false);
+                              setRow2(val);
+                            }
+                          }}
+                          className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#091c36] px-3 py-2 text-sm text-white focus:border-sky-300 focus:outline-none"
+                        >
+                          <option value="">選擇已記憶分類...</option>
+                          {savedRow2Options.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                          <option value="__CUSTOM__">+ 新增分類（直接輸入）</option>
+                        </select>
+                      )}
+                      {(savedRow2Options.length === 0 || isCustomRow2) && (
                         <input
+                          ref={row2InputRef}
                           type="text"
                           maxLength={48}
                           value={row2}
                           onChange={(e) => setRow2(e.target.value)}
-                          placeholder="SHOWREEL"
-                          className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-sky-300 focus:outline-none"
+                          placeholder="輸入新分類（例如：SHOWREEL），儲存後會自動記憶"
+                          className="mt-2 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-sky-300 focus:outline-none"
                         />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-white/70">
-                          年份（第 3 行）
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={24}
-                          value={row3}
-                          onChange={(e) => setRow3(e.target.value)}
-                          placeholder="2026"
-                          className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-sky-300 focus:outline-none"
-                        />
-                      </div>
+                      )}
                     </div>
                   </div>
 
                   {/* Caption / Blog Description */}
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-semibold text-white/70">
-                        左側索引標籤
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={48}
-                        value={keyLabel}
-                        onChange={(e) => setKeyLabel(e.target.value)}
-                        placeholder="// project name"
-                        className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-sky-300 focus:outline-none"
-                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block text-xs font-semibold text-white/70">
+                          左側索引標籤
+                        </label>
+                        {savedKeyLabelOptions.length > 0 && (
+                          <span className="text-[11px] text-sky-300/75">
+                            已記憶 {savedKeyLabelOptions.length} 組 // 索引
+                          </span>
+                        )}
+                      </div>
+                      {savedKeyLabelOptions.length > 0 && (
+                        <select
+                          value={
+                            isCustomKeyLabel
+                              ? '__CUSTOM__'
+                              : savedKeyLabelOptions.find(
+                                  (opt) => opt.toLowerCase() === keyLabel.trim().toLowerCase()
+                                ) || ''
+                          }
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === '__CUSTOM__') {
+                              setIsCustomKeyLabel(true);
+                              if (
+                                savedKeyLabelOptions.some(
+                                  (opt) => opt.toLowerCase() === keyLabel.trim().toLowerCase()
+                                )
+                              ) {
+                                setKeyLabel('');
+                              }
+                              window.setTimeout(() => keyLabelInputRef.current?.focus(), 20);
+                            } else {
+                              setIsCustomKeyLabel(false);
+                              setKeyLabel(val);
+                            }
+                          }}
+                          className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#091c36] px-3 py-2 text-sm text-white focus:border-sky-300 focus:outline-none"
+                        >
+                          <option value="">選擇已記憶 // 索引標籤...</option>
+                          {savedKeyLabelOptions.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                          <option value="__CUSTOM__">+ 新增 // 索引標籤（直接輸入）</option>
+                        </select>
+                      )}
+                      {(savedKeyLabelOptions.length === 0 || isCustomKeyLabel) && (
+                        <input
+                          ref={keyLabelInputRef}
+                          type="text"
+                          maxLength={48}
+                          value={keyLabel}
+                          onChange={(e) => setKeyLabel(e.target.value)}
+                          placeholder="// project name（儲存後會自動記憶）"
+                          className="mt-2 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-sky-300 focus:outline-none"
+                        />
+                      )}
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-white/70">
@@ -1546,7 +1753,7 @@ export function StudioCMS({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-xs font-semibold text-white">
                         <FileSpreadsheet className="h-4 w-4 text-sky-300" />
-                        <span>檔案上傳（PDF / DOCX / XLSX，單檔 6MB 內）</span>
+                        <span>檔案上傳（PDF / DOCX / XLSX，單檔 25MB 內）</span>
                       </div>
                       <button
                         type="button"
@@ -1677,7 +1884,7 @@ export function StudioCMS({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-xs font-semibold text-white">
                           <Film className="h-4 w-4 text-sky-300" />
-                          <span>影片上傳（MP4 / WEBM，6MB 內可自動循環播放）</span>
+                          <span>影片上傳（MP4 / WEBM，25MB 內可自動循環播放）</span>
                         </div>
                         <button
                           type="button"

@@ -77,7 +77,7 @@
     },
     "PortfolioAsset": {
       "title": "PortfolioAsset",
-      "description": "Metadata for an uploaded image (PNG/JPG) or document (PDF/DOCX/XLSX) stored in chunked subcollection documents.",
+      "description": "Metadata for an uploaded image (PNG/JPG/WEBP), video (MP4/WEBM/MOV), or document (PDF/DOCX/XLSX) up to 25MB stored in chunked subcollection documents.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },

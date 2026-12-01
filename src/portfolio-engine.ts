@@ -8,6 +8,7 @@ import {
   getAssetMeta,
   getFileExtensionBadge,
   loadAssetBlobUrl,
+  loadPdfFirstPageThumbUrl,
   sanitizeHttpUrl,
   STARTER_CASES,
   type ComputerStation,
@@ -796,6 +797,127 @@ export function initPortfolioEngine(
         }
         .ana-lb-left { order: 2; max-height: 36vh; border-right: none; border-top: 1px solid rgba(255,255,255,0.14); }
         .ana-lb-right { order: 1; }
+      }
+
+      /* Native Computer PDF Viewer inside .screen-stage */
+      .screen-pdf-wrap {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        background: #1e293b;
+        z-index: 10;
+        pointer-events: auto;
+        display: flex;
+        flex-direction: column;
+      }
+      .screen-pdf-tabs {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        background: rgba(8, 22, 42, 0.92);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+        overflow-x: auto;
+        flex-shrink: 0;
+      }
+      .screen-pdf-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 220px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.88);
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-decoration: none;
+        flex-shrink: 0;
+        transition: background 0.18s ease, color 0.18s ease;
+      }
+      .screen-pdf-tab:hover {
+        background: rgba(255, 255, 255, 0.2);
+      }
+      .screen-pdf-tab.is-active {
+        background: rgba(255, 255, 255, 0.94);
+        color: #081d38;
+        border-color: #ffffff;
+      }
+      .screen-pdf-body {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        width: 100%;
+      }
+      .screen-pdf-iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        display: block;
+        background: #1e293b;
+      }
+      .screen.is-pdf-playing .screen-hit,
+      .screen.is-linked-image .screen-hit {
+        display: none !important;
+        pointer-events: none !important;
+      }
+      .screen.is-pdf-playing .screen-expand-btn {
+        z-index: 25 !important;
+        bottom: 58px !important;
+        right: 22px !important;
+      }
+
+      /* Direct Link Overlay for Web Design / Linked Image Previews */
+      .screen-link-cover {
+        position: absolute;
+        inset: 0;
+        z-index: 6;
+        pointer-events: auto;
+        cursor: pointer;
+        display: block;
+        text-decoration: none;
+      }
+      .screen-link-badge {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(8, 22, 42, 0.68);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.34);
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: 700;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+        opacity: 0.78;
+        transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease, color 0.2s ease;
+      }
+      .screen-link-cover:hover .screen-link-badge {
+        opacity: 1;
+        transform: scale(1.08);
+        background: rgba(255, 255, 255, 0.94);
+        color: #081d38;
+      }
+      .ana-lb-media-link {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        max-width: 100%;
+        max-height: 100%;
+        cursor: pointer;
+        text-decoration: none;
       }
     `;
     document.head.appendChild(styleEl);
@@ -1601,12 +1723,28 @@ export function initPortfolioEngine(
     descExtra.innerHTML = '';
   }
 
+  function getPrimaryCaseLink(c: PortfolioCase): string {
+    for (const lnk of c.links || []) {
+      const safe = sanitizeHttpUrl(lnk.url);
+      if (safe) return safe;
+    }
+    return '';
+  }
+
+  function isPdfAssetMeta(meta: PortfolioAssetMeta | null): boolean {
+    if (!meta) return false;
+    return (
+      meta.name.toLowerCase().endsWith('.pdf') ||
+      (meta.mime || '').toLowerCase() === 'application/pdf'
+    );
+  }
+
   function stopCurrentScreenMedia() {
     if (currentVideoEl) {
       currentVideoEl.pause();
       currentVideoEl = null;
     }
-    screenEl.classList.remove('is-yt-playing', 'is-iframe-playing');
+    screenEl.classList.remove('is-yt-playing', 'is-iframe-playing', 'is-pdf-playing', 'is-linked-image');
     screenStage.innerHTML = '';
   }
 
@@ -1861,13 +1999,38 @@ export function initPortfolioEngine(
         kindBadge.textContent = 'FILE';
         const glyph = createThumbGlyph('FILE', 'doc');
         thumb.appendChild(glyph);
-        void getAssetMeta(rawCase.fileAssetIds[0])
-          .then((meta) => {
-            if (token !== finderRenderToken || !meta) return;
-            const ext = getFileExtensionBadge(meta.name);
-            kindBadge.textContent = ext;
-            const span = glyph.querySelector('span');
-            if (span) span.textContent = ext;
+        void Promise.all(rawCase.fileAssetIds.map((id) => getAssetMeta(id)))
+          .then((metas) => {
+            if (token !== finderRenderToken) return;
+            const firstMeta = metas.find((m): m is PortfolioAssetMeta => Boolean(m));
+            if (firstMeta) {
+              const ext = getFileExtensionBadge(firstMeta.name);
+              kindBadge.textContent = ext;
+              const span = glyph.querySelector('span');
+              if (span) span.textContent = ext;
+            }
+            const pdfIndex = metas.findIndex((m) => isPdfAssetMeta(m));
+            if (pdfIndex >= 0) {
+              kindBadge.textContent = 'PDF';
+              const pdfAssetId = rawCase.fileAssetIds[pdfIndex];
+              void loadPdfFirstPageThumbUrl(pdfAssetId)
+                .then((res) => {
+                  if (token !== finderRenderToken) return;
+                  const img = document.createElement('img');
+                  img.alt = c.title;
+                  img.style.opacity = '0';
+                  img.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+                  img.style.objectPosition = res.isLandscape ? 'center center' : 'center top';
+                  img.onload = () => {
+                    if (token !== finderRenderToken) return;
+                    img.style.opacity = '1';
+                    glyph.remove();
+                  };
+                  img.src = res.url;
+                  thumb.insertBefore(img, kindBadge);
+                })
+                .catch(() => {});
+            }
           })
           .catch(() => {});
       } else if (rawCase.links.length > 0) {
@@ -2034,7 +2197,7 @@ export function initPortfolioEngine(
       return wrap;
     }
 
-    if (c.imageAssetIds.length > 0) {
+    if (c.imageAssetIds.length > 0 && !(c.mediaType === 'file' && c.fileAssetIds.length > 0)) {
       const wrap = document.createElement('div');
       wrap.className = 'screen-gallery';
 
@@ -2044,6 +2207,20 @@ export function initPortfolioEngine(
       img.style.opacity = '0';
       img.style.transition = 'opacity 0.25s ease';
       wrap.appendChild(img);
+
+      const primaryLink = getPrimaryCaseLink(c);
+      if (primaryLink) {
+        screenEl.classList.add('is-linked-image');
+        const linkCover = document.createElement('a');
+        linkCover.className = 'screen-link-cover';
+        linkCover.href = primaryLink;
+        linkCover.target = '_blank';
+        linkCover.rel = 'noopener noreferrer';
+        linkCover.setAttribute('aria-label', c.title);
+        linkCover.innerHTML = '<span class="screen-link-badge" aria-hidden="true">↗</span>';
+        linkCover.addEventListener('click', (e) => e.stopPropagation());
+        wrap.appendChild(linkCover);
+      }
 
       let counterEl: HTMLSpanElement | null = null;
 
@@ -2100,6 +2277,159 @@ export function initPortfolioEngine(
       return wrap;
     }
 
+    if (c.fileAssetIds.length > 0) {
+      const metas = await Promise.all(c.fileAssetIds.map((id) => getAssetMeta(id)));
+      if (token !== activeRenderToken) return screenStage;
+
+      const pdfEntries = metas
+        .map((meta, i) => ({ assetId: c.fileAssetIds[i], meta }))
+        .filter((item): item is { assetId: string; meta: PortfolioAssetMeta } =>
+          isPdfAssetMeta(item.meta)
+        );
+
+      if (pdfEntries.length > 0) {
+        const pdfWrap = document.createElement('div');
+        pdfWrap.className = 'screen-pdf-wrap';
+        screenEl.classList.add('is-iframe-playing', 'is-pdf-playing');
+
+        const nonPdfEntries = metas
+          .map((meta, i) => ({ assetId: c.fileAssetIds[i], meta }))
+          .filter(
+            (item): item is { assetId: string; meta: PortfolioAssetMeta } =>
+              Boolean(item.meta) && !isPdfAssetMeta(item.meta)
+          );
+
+        const bodyEl = document.createElement('div');
+        bodyEl.className = 'screen-pdf-body';
+
+        const loadingEl = document.createElement('div');
+        loadingEl.className = 'screen-img-loading';
+        loadingEl.textContent = 'PDF...';
+        bodyEl.appendChild(loadingEl);
+
+        const iframe = document.createElement('iframe');
+        iframe.className = 'screen-pdf-iframe';
+        iframe.style.display = 'none';
+        bodyEl.appendChild(iframe);
+
+        const loadPdfIntoScreen = async (entry: { assetId: string; meta: PortfolioAssetMeta }) => {
+          loadingEl.style.display = 'flex';
+          iframe.style.display = 'none';
+          try {
+            const loaded = await loadAssetBlobUrl(entry.assetId);
+            if (token !== activeRenderToken) return;
+            iframe.title = entry.meta.name;
+            iframe.src = `${loaded.url}#toolbar=1&navpanes=0&view=FitH`;
+            loadingEl.style.display = 'none';
+            iframe.style.display = 'block';
+          } catch {
+            if (token !== activeRenderToken) return;
+            loadingEl.textContent = 'PDF';
+          }
+        };
+
+        if (pdfEntries.length > 1 || nonPdfEntries.length > 0 || c.links.length > 0) {
+          const tabs = document.createElement('div');
+          tabs.className = 'screen-pdf-tabs';
+          pdfEntries.forEach((entry, pIdx) => {
+            const tabBtn = document.createElement('button');
+            tabBtn.type = 'button';
+            tabBtn.className = 'screen-pdf-tab' + (pIdx === 0 ? ' is-active' : '');
+            tabBtn.textContent = entry.meta.name;
+            tabBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              tabs.querySelectorAll('.screen-pdf-tab').forEach((b) => b.classList.remove('is-active'));
+              tabBtn.classList.add('is-active');
+              void loadPdfIntoScreen(entry);
+            });
+            tabs.appendChild(tabBtn);
+          });
+          nonPdfEntries.forEach((entry) => {
+            const dlBtn = document.createElement('button');
+            dlBtn.type = 'button';
+            dlBtn.className = 'screen-pdf-tab';
+            dlBtn.textContent = `↓ ${entry.meta.name}`;
+            dlBtn.addEventListener('click', async (e) => {
+              e.stopPropagation();
+              const loaded = await loadAssetBlobUrl(entry.assetId);
+              const a = document.createElement('a');
+              a.href = loaded.url;
+              a.download = entry.meta.name;
+              a.click();
+            });
+            tabs.appendChild(dlBtn);
+          });
+          c.links.forEach((lnk) => {
+            const safe = sanitizeHttpUrl(lnk.url);
+            if (!safe) return;
+            const a = document.createElement('a');
+            a.className = 'screen-pdf-tab';
+            a.href = safe;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = `↗ ${lnk.label}`;
+            a.addEventListener('click', (e) => e.stopPropagation());
+            tabs.appendChild(a);
+          });
+          pdfWrap.appendChild(tabs);
+        }
+
+        pdfWrap.appendChild(bodyEl);
+        screenStage.appendChild(pdfWrap);
+        void loadPdfIntoScreen(pdfEntries[0]);
+        return pdfWrap;
+      }
+
+      const docWrap = document.createElement('div');
+      docWrap.className = 'screen-doc-board';
+
+      const header = document.createElement('div');
+      header.className = 'screen-doc-head';
+      header.innerHTML = `<span class="screen-doc-kicker">${escapeHtml(c.keyLabel)}</span><h3>${escapeHtml(c.title)}</h3>`;
+      docWrap.appendChild(header);
+
+      const list = document.createElement('div');
+      list.className = 'screen-doc-list';
+
+      metas.forEach((meta: PortfolioAssetMeta | null, idxF) => {
+        if (!meta) return;
+        const row = document.createElement('div');
+        row.className = 'screen-doc-item';
+        const ext = getFileExtensionBadge(meta.name);
+        row.innerHTML = `<span class="ext">${escapeHtml(ext)}</span><span class="fname">${escapeHtml(meta.name)}</span><span class="fsize">${escapeHtml(formatFileSize(meta.size))}</span>`;
+        const actBtn = document.createElement('button');
+        actBtn.type = 'button';
+        actBtn.textContent = '↓';
+        actBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const loaded = await loadAssetBlobUrl(c.fileAssetIds[idxF]);
+          const a = document.createElement('a');
+          a.href = loaded.url;
+          a.download = meta.name;
+          a.click();
+        });
+        row.appendChild(actBtn);
+        list.appendChild(row);
+      });
+
+      c.links.forEach((lnk) => {
+        const safe = sanitizeHttpUrl(lnk.url);
+        if (!safe) return;
+        const a = document.createElement('a');
+        a.className = 'screen-link-item';
+        a.href = safe;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.addEventListener('click', (e) => e.stopPropagation());
+        a.innerHTML = `<span class="ext">↗</span><span class="fname">${escapeHtml(lnk.label)}</span>`;
+        list.appendChild(a);
+      });
+
+      docWrap.appendChild(list);
+      screenStage.appendChild(docWrap);
+      return docWrap;
+    }
+
     const docWrap = document.createElement('div');
     docWrap.className = 'screen-doc-board';
 
@@ -2110,35 +2440,6 @@ export function initPortfolioEngine(
 
     const list = document.createElement('div');
     list.className = 'screen-doc-list';
-
-    if (c.fileAssetIds.length > 0) {
-      const metas = await Promise.all(c.fileAssetIds.map((id) => getAssetMeta(id)));
-      if (token !== activeRenderToken) return docWrap;
-      metas.forEach((meta: PortfolioAssetMeta | null, idxF) => {
-        if (!meta) return;
-        const row = document.createElement('div');
-        row.className = 'screen-doc-item';
-        const ext = getFileExtensionBadge(meta.name);
-        row.innerHTML = `<span class="ext">${escapeHtml(ext)}</span><span class="fname">${escapeHtml(meta.name)}</span><span class="fsize">${escapeHtml(formatFileSize(meta.size))}</span>`;
-        const actBtn = document.createElement('button');
-        actBtn.type = 'button';
-        actBtn.textContent = ext === 'PDF' ? '◉' : '↓';
-        actBtn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          if (ext === 'PDF') {
-            void openLightbox();
-            return;
-          }
-          const loaded = await loadAssetBlobUrl(c.fileAssetIds[idxF]);
-          const a = document.createElement('a');
-          a.href = loaded.url;
-          a.download = meta.name;
-          a.click();
-        });
-        row.appendChild(actBtn);
-        list.appendChild(row);
-      });
-    }
 
     c.links.forEach((lnk) => {
       const safe = sanitizeHttpUrl(lnk.url);
@@ -2240,10 +2541,24 @@ export function initPortfolioEngine(
       }
     } else if ((rawCase.mediaType === 'youtube' || rawCase.youtubeId) && rawCase.youtubeId) {
       lbMediaBox.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${rawCase.youtubeId}?autoplay=1&rel=0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
-    } else if (rawCase.imageAssetIds.length > 0) {
+    } else if (
+      rawCase.imageAssetIds.length > 0 &&
+      !(rawCase.mediaType === 'file' && rawCase.fileAssetIds.length > 0)
+    ) {
       const img = document.createElement('img');
       img.alt = c.title;
-      lbMediaBox.appendChild(img);
+      const primaryLink = getPrimaryCaseLink(rawCase);
+      if (primaryLink) {
+        const anchor = document.createElement('a');
+        anchor.className = 'ana-lb-media-link';
+        anchor.href = primaryLink;
+        anchor.target = '_blank';
+        anchor.rel = 'noopener noreferrer';
+        anchor.appendChild(img);
+        lbMediaBox.appendChild(anchor);
+      } else {
+        lbMediaBox.appendChild(img);
+      }
 
       let counterSpan: HTMLSpanElement | null = null;
       const loadLbSlide = async (sIdx: number) => {
@@ -2277,6 +2592,56 @@ export function initPortfolioEngine(
         lbMediaBox.appendChild(bar);
       }
       await loadLbSlide(lightboxGalleryIdx);
+    } else if (rawCase.fileAssetIds.length > 0) {
+      const metas = await Promise.all(rawCase.fileAssetIds.map((id) => getAssetMeta(id)));
+      if (token !== lightboxRenderToken) return;
+      const pdfEntries = metas
+        .map((meta, i) => ({ assetId: rawCase.fileAssetIds[i], meta }))
+        .filter((item): item is { assetId: string; meta: PortfolioAssetMeta } =>
+          isPdfAssetMeta(item.meta)
+        );
+      if (pdfEntries.length > 0) {
+        let lbPdfIdx = 0;
+        const iframe = document.createElement('iframe');
+        iframe.title = pdfEntries[0].meta.name;
+        lbMediaBox.appendChild(iframe);
+
+        let counterSpan: HTMLSpanElement | null = null;
+        const loadLbPdf = async (pIdx: number) => {
+          lbPdfIdx = (pIdx + pdfEntries.length) % pdfEntries.length;
+          try {
+            const loaded = await loadAssetBlobUrl(pdfEntries[lbPdfIdx].assetId);
+            if (token !== lightboxRenderToken) return;
+            iframe.title = pdfEntries[lbPdfIdx].meta.name;
+            iframe.src = `${loaded.url}#toolbar=1&navpanes=0&view=FitH`;
+            if (counterSpan) {
+              counterSpan.textContent = `${lbPdfIdx + 1} / ${pdfEntries.length}`;
+            }
+          } catch {
+            // ignore
+          }
+        };
+
+        if (pdfEntries.length > 1) {
+          const bar = document.createElement('div');
+          bar.className = 'ana-lb-gallery-bar';
+          const pBtn = document.createElement('button');
+          pBtn.type = 'button';
+          pBtn.textContent = '‹';
+          pBtn.onclick = () => void loadLbPdf(lbPdfIdx - 1);
+          counterSpan = document.createElement('span');
+          counterSpan.textContent = `1 / ${pdfEntries.length}`;
+          const nBtn = document.createElement('button');
+          nBtn.type = 'button';
+          nBtn.textContent = '›';
+          nBtn.onclick = () => void loadLbPdf(lbPdfIdx + 1);
+          bar.append(pBtn, counterSpan, nBtn);
+          lbMediaBox.appendChild(bar);
+        }
+        await loadLbPdf(0);
+      } else {
+        lbMediaBox.innerHTML = `<div style="color:#fff;font-size:18px;font-weight:700;">${escapeHtml(c.title)}</div>`;
+      }
     } else {
       lbMediaBox.innerHTML = `<div style="color:#fff;font-size:18px;font-weight:700;">${escapeHtml(c.title)}</div>`;
     }

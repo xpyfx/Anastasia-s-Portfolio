@@ -151,8 +151,8 @@ service cloud.firestore {
         && data.kind in ['image', 'file']
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
         && data.mime is string && data.mime.size() >= 1 && data.mime.size() <= 150
-        && data.size is number && data.size >= 1 && data.size <= 8388608
-        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 20
+        && data.size is number && data.size >= 1 && data.size <= 26214400
+        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 65
         && data.isPublic is bool
         && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
         && data.createdAt is timestamp;
@@ -161,7 +161,7 @@ service cloud.firestore {
     function isValidAssetChunk(data) {
       return data.keys().hasAll(['index', 'data', 'isPublic', 'ownerId'])
         && data.keys().hasOnly(['index', 'data', 'isPublic', 'ownerId'])
-        && data.index is number && data.index >= 0 && data.index <= 19
+        && data.index is number && data.index >= 0 && data.index <= 64
         && data.data is string && data.data.size() >= 1 && data.data.size() <= 750000
         && data.isPublic is bool
         && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128;

@@ -13,7 +13,11 @@ import {
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { db, handleFirestoreError, OperationType } from './firebase';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export type MediaType = 'video' | 'image' | 'youtube' | 'file' | 'link';
 
@@ -341,9 +345,16 @@ export function loadAssetBlobUrl(assetId: string): Promise<LoadedAsset> {
       // Fetch each chunk directly by deterministic ID c_0..c_{n-1} using O(1) getDoc
       // This works cleanly for both logged-in owners and logged-out visitors with zero query mismatch
       const chunkIndices = Array.from({ length: meta.chunkCount }, (_, i) => i);
-      const chunkSnaps = await Promise.all(
-        chunkIndices.map((i) => getDoc(doc(db, 'caseAssets', assetId, 'chunks', `c_${i}`)))
-      );
+      const chunkSnaps = [];
+      for (let i = 0; i < chunkIndices.length; i += 15) {
+        const batchIndices = chunkIndices.slice(i, i + 15);
+        const batchSnaps = await Promise.all(
+          batchIndices.map((idxChunk) =>
+            getDoc(doc(db, 'caseAssets', assetId, 'chunks', `c_${idxChunk}`))
+          )
+        );
+        chunkSnaps.push(...batchSnaps);
+      }
 
       const b64Parts: string[] = [];
       let allFound = true;
@@ -375,7 +386,11 @@ export function loadAssetBlobUrl(assetId: string): Promise<LoadedAsset> {
       for (let i = 0; i < binStr.length; i++) {
         bytes[i] = binStr.charCodeAt(i);
       }
-      const blob = new Blob([bytes], { type: meta.mime });
+      const lowerName = (meta.name || '').toLowerCase();
+      const resolvedMime = lowerName.endsWith('.pdf')
+        ? 'application/pdf'
+        : meta.mime || 'application/octet-stream';
+      const blob = new Blob([bytes], { type: resolvedMime });
       return { meta, url: URL.createObjectURL(blob) };
     } catch (error) {
       assetCache.delete(assetId);
@@ -387,9 +402,69 @@ export function loadAssetBlobUrl(assetId: string): Promise<LoadedAsset> {
   return promise;
 }
 
-const CHUNK_CHAR_SIZE = 520_000;
-const MAX_CHUNKS = 20;
-const MAX_RAW_FILE_BYTES = 6 * 1024 * 1024;
+export interface PdfThumbResult {
+  url: string;
+  isLandscape: boolean;
+}
+
+const pdfThumbCache = new Map<string, Promise<PdfThumbResult>>();
+
+export function loadPdfFirstPageThumbUrl(assetId: string): Promise<PdfThumbResult> {
+  const cached = pdfThumbCache.get(assetId);
+  if (cached) return cached;
+
+  const promise = (async (): Promise<PdfThumbResult> => {
+    const loaded = await loadAssetBlobUrl(assetId);
+    const loadingTask = pdfjsLib.getDocument({ url: loaded.url });
+    const pdfDoc = await loadingTask.promise;
+    try {
+      const page = await pdfDoc.getPage(1);
+      const baseVp = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, Math.max(0.4, 560 / Math.max(1, baseVp.width)));
+      const viewport = page.getViewport({ scale });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(viewport.width));
+      canvas.height = Math.max(1, Math.round(viewport.height));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        throw new Error('Canvas 2D context unavailable');
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({
+        canvas,
+        canvasContext: ctx,
+        viewport,
+        background: '#ffffff',
+      }).promise;
+
+      const thumbBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/webp', 0.9)
+      );
+      const thumbUrl = thumbBlob
+        ? URL.createObjectURL(thumbBlob)
+        : canvas.toDataURL('image/png');
+      return {
+        url: thumbUrl,
+        isLandscape: viewport.width >= viewport.height,
+      };
+    } finally {
+      await loadingTask.destroy().catch(() => {});
+    }
+  })().catch((err) => {
+    pdfThumbCache.delete(assetId);
+    throw err;
+  });
+
+  pdfThumbCache.set(assetId, promise);
+  return promise;
+}
+
+const CHUNK_CHAR_SIZE = 600_000;
+const MAX_CHUNKS = 65;
+const MAX_RAW_FILE_BYTES = 25 * 1024 * 1024;
 
 function arrayBufferToBase64(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);
@@ -451,8 +526,8 @@ async function storeChunkedAsset(params: {
 }): Promise<string> {
   const b64 = arrayBufferToBase64(params.bytes);
   const chunkCount = Math.ceil(b64.length / CHUNK_CHAR_SIZE);
-  if (chunkCount > MAX_CHUNKS || params.bytes.byteLength > 8_388_608) {
-    throw new Error(`檔案「${params.name}」過大，請控制在 6MB 以內`);
+  if (chunkCount > MAX_CHUNKS || params.bytes.byteLength > MAX_RAW_FILE_BYTES) {
+    throw new Error(`檔案「${params.name}」過大，請控制在 25MB 以內`);
   }
 
   const assetId = makeSafeId(params.kind === 'image' ? 'img' : 'doc');
@@ -477,9 +552,9 @@ async function storeChunkedAsset(params: {
 
   const chunkPath = `caseAssets/${assetId}/chunks`;
   try {
-    for (let i = 0; i < chunkCount; i += 5) {
+    for (let i = 0; i < chunkCount; i += 4) {
       const batch = writeBatch(db);
-      for (let j = i; j < Math.min(i + 5, chunkCount); j++) {
+      for (let j = i; j < Math.min(i + 4, chunkCount); j++) {
         const slice = b64.slice(j * CHUNK_CHAR_SIZE, (j + 1) * CHUNK_CHAR_SIZE);
         const cRef = doc(db, 'caseAssets', assetId, 'chunks', `c_${j}`);
         batch.set(cRef, {
@@ -537,10 +612,11 @@ export async function uploadDocumentAsset(
     throw new Error('僅支援 PDF、DOCX、XLSX（含 DOC/XLS）檔案格式');
   }
   if (file.size > MAX_RAW_FILE_BYTES) {
-    throw new Error(`檔案「${file.name}」超過 6MB 上限`);
+    throw new Error(`檔案「${file.name}」超過 25MB 上限`);
   }
   const bytes = await file.arrayBuffer();
-  const mime = file.type || EXT_TO_MIME[ext] || 'application/octet-stream';
+  const mime =
+    ext === '.pdf' ? 'application/pdf' : file.type || EXT_TO_MIME[ext] || 'application/octet-stream';
   return storeChunkedAsset({
     caseId,
     kind: 'file',
@@ -571,7 +647,7 @@ export async function uploadVideoAsset(
     throw new Error('僅支援 MP4、WEBM 或 MOV 影片格式');
   }
   if (file.size > MAX_RAW_FILE_BYTES) {
-    throw new Error(`影片「${file.name}」超過 6MB 上限`);
+    throw new Error(`影片「${file.name}」超過 25MB 上限`);
   }
   const bytes = await file.arrayBuffer();
   const mime = file.type || (ext ? VIDEO_EXT_TO_MIME[ext] : 'video/mp4');
@@ -612,6 +688,7 @@ export async function deleteAssetAndChunks(assetId: string): Promise<void> {
     await batch.commit();
     await deleteDoc(doc(db, 'caseAssets', assetId));
     assetCache.delete(assetId);
+    pdfThumbCache.delete(assetId);
     assetMetaCache.delete(assetId);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, assetPath);

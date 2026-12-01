@@ -4,7 +4,7 @@
 1. **Owner-Only Mutations**: Only the verified portfolio owner (`request.auth != null && request.auth.token.email_verified == true && request.auth.token.email == 'phoebe.pyf@gmail.com'`) can create, update, or delete `/cases`, `/caseAssets`, `/caseAssets/{assetId}/chunks`, or `/settings`.
 2. **Draft Isolation**: Only `published == true` cases and `isPublic == true` assets/chunks are readable by public visitors. Unpublished drafts are strictly isolated to the owner.
 3. **Immutable Ownership & Timestamps**: `ownerId` and `createdAt` cannot be forged or altered after creation; `createdAt` and `updatedAt` must equal `request.time`.
-4. **Strict Payload Keys & Bounds**: Every document enforces exact `keys().hasAll(...)` and `keys().hasOnly(...)` checks, path ID regex `^[a-zA-Z0-9_\\-]+$`, bounded arrays (`imageAssetIds <= 8`, `fileAssetIds <= 6`, `links <= 5`), and strict string/number bounds.
+4. **Strict Payload Keys & Bounds**: Every document enforces exact `keys().hasAll(...)` and `keys().hasOnly(...)` checks, path ID regex `^[a-zA-Z0-9_\\-]+$`, bounded arrays (`imageAssetIds <= 8`, `fileAssetIds <= 6`, `links <= 5`), asset byte limit `<= 25MB` (`26,214,400` bytes / `<= 65` chunks), and strict string/number bounds.
 5. **Master Gate on Asset Chunks**: Every `/caseAssets/{assetId}/chunks/{chunkId}` write checks the parent `/caseAssets/{assetId}` document ownership via `get()`.
 
 ## Dirty Dozen Adversarial Payloads (All Must Fail with PERMISSION_DENIED)
