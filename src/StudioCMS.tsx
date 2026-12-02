@@ -26,6 +26,7 @@ import { auth, checkEditorAccess, googleProvider, OWNER_EMAIL } from './firebase
 import {
   addAuthorizedEditor,
   buildYouTubeThumb,
+  compressImageToCanvasFile,
   deletePortfolioCase,
   detectLinkPlatform,
   extractAssetVideoId,
@@ -62,6 +63,7 @@ interface StudioCMSProps {
   isRootOwner: boolean;
   cases: PortfolioCase[];
   stations: ComputerStation[];
+  onCaseDeleted?: (caseId: string) => void;
   onPreviewCase: (caseId: string) => void;
   onPreviewStation?: (stationId: string) => void;
 }
@@ -70,6 +72,19 @@ interface ExistingAssetItem {
   id: string;
   meta: PortfolioAssetMeta | null;
   previewUrl?: string;
+}
+
+function formatCmsError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || '未知錯誤');
+  try {
+    const parsed = JSON.parse(raw) as { error?: string; operationType?: string; path?: string };
+    if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+      return parsed.path ? `${parsed.error}（${parsed.path}）` : parsed.error;
+    }
+  } catch {
+    // Not a JSON-wrapped Firestore error
+  }
+  return raw;
 }
 
 const SAVED_ROW2_STORAGE_KEY = 'haldoren_saved_row2_v1';
@@ -118,6 +133,7 @@ export function StudioCMS({
   isRootOwner,
   cases,
   stations,
+  onCaseDeleted,
   onPreviewCase,
   onPreviewStation,
 }: StudioCMSProps) {
@@ -144,6 +160,8 @@ export function StudioCMS({
   const [newEditorEmail, setNewEditorEmail] = useState('');
   const [editorError, setEditorError] = useState<string | null>(null);
   const [addingEditor, setAddingEditor] = useState(false);
+  const [confirmRevokeEmail, setConfirmRevokeEmail] = useState<string | null>(null);
+  const [revokingEmail, setRevokingEmail] = useState<string | null>(null);
 
   // Form state
   const [editingItem, setEditingItem] = useState<PortfolioCase | null>(null);
@@ -182,8 +200,14 @@ export function StudioCMS({
   const [linkUrlInput, setLinkUrlInput] = useState('');
 
   const [saving, setSaving] = useState(false);
+  const [saveStepText, setSaveStepText] = useState('');
+  const [compressingImages, setCompressingImages] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [actionAlert, setActionAlert] = useState<string | null>(null);
+  const [dragTarget, setDragTarget] = useState<'image' | 'doc' | 'video' | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingCaseId, setDeletingCaseId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
 
   const imgInputRef = useRef<HTMLInputElement>(null);
@@ -316,6 +340,9 @@ export function StudioCMS({
     setLinkLabelInput('');
     setLinkUrlInput('');
     setFormError(null);
+    setActionAlert(null);
+    setSaveStepText('');
+    setDragTarget(null);
   };
 
   const startEdit = async (item: PortfolioCase) => {
@@ -352,32 +379,40 @@ export function StudioCMS({
     setRemovedAssetIds([]);
     setLinks(item.links || []);
     setFormError(null);
+    setActionAlert(null);
     setTab('compose');
 
-    const imgItems = await Promise.all(
-      item.imageAssetIds.map(async (id) => {
-        const loaded = await loadAssetBlobUrl(id).catch(() => null);
-        return {
+    try {
+      const imgItems = await Promise.all(
+        item.imageAssetIds.map(async (id) => {
+          const loaded = await loadAssetBlobUrl(id).catch(() => null);
+          return {
+            id,
+            meta: loaded?.meta || (await getAssetMeta(id).catch(() => null)),
+            previewUrl: loaded?.url,
+          };
+        })
+      );
+      setKeptImages(imgItems);
+
+      const docItems = await Promise.all(
+        item.fileAssetIds.map(async (id) => ({
           id,
-          meta: loaded?.meta || (await getAssetMeta(id).catch(() => null)),
-          previewUrl: loaded?.url,
-        };
-      })
-    );
-    setKeptImages(imgItems);
+          meta: await getAssetMeta(id).catch(() => null),
+        }))
+      );
+      setKeptFiles(docItems);
 
-    const docItems = await Promise.all(
-      item.fileAssetIds.map(async (id) => ({
-        id,
-        meta: await getAssetMeta(id).catch(() => null),
-      }))
-    );
-    setKeptFiles(docItems);
-
-    const vidAssetId = extractAssetVideoId(item.videoUrl);
-    if (vidAssetId) {
-      const vidMeta = await getAssetMeta(vidAssetId).catch(() => null);
-      setExistingVideoMeta(vidMeta);
+      const vidAssetId = extractAssetVideoId(item.videoUrl);
+      if (vidAssetId) {
+        const vidMeta = await getAssetMeta(vidAssetId).catch(() => null);
+        setExistingVideoMeta(vidMeta);
+      }
+    } catch (err) {
+      console.error(err);
+      const msg = `讀取作品附件失敗：${formatCmsError(err)}`;
+      setFormError(msg);
+      setActionAlert(msg);
     }
   };
 
@@ -394,7 +429,8 @@ export function StudioCMS({
         );
       }
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'You are NOT invited.');
+      console.error(err);
+      setAuthError(formatCmsError(err) || 'You are NOT invited.');
     } finally {
       setSigningIn(false);
     }
@@ -415,28 +451,76 @@ export function StudioCMS({
       await addAuthorizedEditor(normalized, user.uid);
       setNewEditorEmail('');
     } catch (err) {
-      setEditorError(err instanceof Error ? err.message : '新增授權失敗');
+      console.error(err);
+      const msg = `操作失敗：${formatCmsError(err)}`;
+      setEditorError(msg);
+      setActionAlert(msg);
     } finally {
       setAddingEditor(false);
     }
   };
 
-  const handleAddImages = (fileList: FileList | null) => {
-    if (!fileList) return;
-    const valid = Array.from(fileList).filter((f) =>
-      ['image/png', 'image/jpeg', 'image/webp'].includes(f.type)
-    );
+  const handleRemoveEditor = async (email: string) => {
+    if (!user || !isRootOwner) return;
+    setRevokingEmail(email);
+    setEditorError(null);
+    try {
+      await removeAuthorizedEditor(email);
+      setConfirmRevokeEmail(null);
+    } catch (err) {
+      console.error(err);
+      const msg = `操作失敗：${formatCmsError(err)}`;
+      setEditorError(msg);
+      setActionAlert(msg);
+    } finally {
+      setRevokingEmail(null);
+    }
+  };
+
+  const handleAddImages = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const valid = Array.from(fileList).filter((f) => {
+      const lower = f.name.toLowerCase();
+      return (
+        ['image/png', 'image/jpeg', 'image/webp'].includes(f.type) ||
+        ['.png', '.jpg', '.jpeg', '.webp'].some((ext) => lower.endsWith(ext))
+      );
+    });
     const maxAllowed = Math.max(0, 8 - keptImages.length - newImageFiles.length);
     if (valid.length === 0) {
       setFormError('請選擇 PNG、JPG 或 WEBP 格式的圖片');
       return;
     }
+    if (maxAllowed === 0) {
+      setFormError('圖片最多可上傳 8 張');
+      return;
+    }
     setFormError(null);
-    setNewImageFiles((prev) => [...prev, ...valid.slice(0, maxAllowed)]);
+    setCompressingImages(true);
+    try {
+      const selected = valid.slice(0, maxAllowed);
+      const compressedFiles = await Promise.all(
+        selected.map((file) =>
+          compressImageToCanvasFile(file, {
+            maxWidth: 1200,
+            quality: 0.75,
+            maxBytes: 600_000,
+          })
+        )
+      );
+      setNewImageFiles((prev) => [...prev, ...compressedFiles]);
+    } catch (err) {
+      console.error(err);
+      const msg = `圖片處理失敗：${formatCmsError(err)}`;
+      setFormError(msg);
+      setActionAlert(msg);
+    } finally {
+      setCompressingImages(false);
+    }
   };
 
   const handleAddDocs = (fileList: FileList | null) => {
-    if (!fileList) return;
+    if (!fileList || fileList.length === 0) return;
     const exts = ['.pdf', '.docx', '.xlsx', '.doc', '.xls'];
     const valid = Array.from(fileList).filter((f) =>
       exts.some((e) => f.name.toLowerCase().endsWith(e))
@@ -450,10 +534,44 @@ export function StudioCMS({
       setFormError(`檔案「${oversized.name}」超過 25MB 上限`);
       return;
     }
-    setFormError(null);
     const maxAllowed = Math.max(0, 6 - keptFiles.length - newDocFiles.length);
+    if (maxAllowed === 0) {
+      setFormError('檔案最多可上傳 6 份');
+      return;
+    }
+    setFormError(null);
     setNewDocFiles((prev) => [...prev, ...valid.slice(0, maxAllowed)]);
   };
+
+  const createDropZoneHandlers = (
+    target: 'image' | 'doc' | 'video',
+    onFiles: (files: FileList | null) => void
+  ) => ({
+    onDragEnter: (e: React.DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      setDragTarget(target);
+    },
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      if (dragTarget !== target) setDragTarget(target);
+    },
+    onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+      setDragTarget((prev) => (prev === target ? null : prev));
+    },
+    onDrop: (e: React.DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setDragTarget(null);
+      onFiles(e.dataTransfer?.files || null);
+    },
+  });
 
   const handleSelectVideo = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -516,8 +634,18 @@ export function StudioCMS({
       return;
     }
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const msg = '操作失敗：目前裝置處於離線狀態，請確認網路連線後再試';
+      setFormError(msg);
+      setActionAlert(msg);
+      return;
+    }
+
     setSaving(true);
+    setSaveStepText('準備上傳資料...');
+    setActionAlert(null);
     try {
+      const activeUid = auth.currentUser?.uid || user.uid;
       const nextSortOrder = editingItem
         ? editingItem.sortOrder
         : cases.reduce((min, c) => Math.min(min, c.sortOrder), 1) - 1;
@@ -548,9 +676,11 @@ export function StudioCMS({
           removedAssetIds,
           links,
           published,
+          wasPublished: editingItem?.published,
           sortOrder: nextSortOrder,
+          onProgress: (label) => setSaveStepText(label),
         },
-        user.uid,
+        activeUid,
         Boolean(editingItem)
       );
 
@@ -566,9 +696,13 @@ export function StudioCMS({
       resetForm();
       setTab('list');
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : '儲存失敗，請確認網路與欄位內容');
+      console.error(err);
+      const msg = `操作失敗：${formatCmsError(err)}`;
+      setFormError(msg);
+      setActionAlert(msg);
     } finally {
       setSaving(false);
+      setSaveStepText('');
     }
   };
 
@@ -578,22 +712,54 @@ export function StudioCMS({
       ? liveCasesOnly
       : liveCasesOnly.filter((c) => (c.stationId || 'station_1') === listStationFilter);
 
+  const handleDeleteCase = async (item: PortfolioCase) => {
+    if (deletingCaseId) return;
+    setDeletingCaseId(item.id);
+    setListError(null);
+    setActionAlert(null);
+    try {
+      await deletePortfolioCase(item);
+      onCaseDeleted?.(item.id);
+      setConfirmDeleteId(null);
+    } catch (err) {
+      console.error(err);
+      const msg = `操作失敗：${formatCmsError(err)}`;
+      setListError(msg);
+      setActionAlert(msg);
+    } finally {
+      setDeletingCaseId(null);
+    }
+  };
+
   const handleMoveOrder = async (index: number, dir: -1 | 1) => {
     const targetIdx = index + dir;
     if (targetIdx < 0 || targetIdx >= filteredListCases.length) return;
     const a = filteredListCases[index];
     const b = filteredListCases[targetIdx];
-    await Promise.all([
-      updateCaseSortOrder(a.id, b.sortOrder),
-      updateCaseSortOrder(b.id, a.sortOrder),
-    ]);
+    try {
+      await Promise.all([
+        updateCaseSortOrder(a.id, b.sortOrder),
+        updateCaseSortOrder(b.id, a.sortOrder),
+      ]);
+    } catch (err) {
+      console.error(err);
+      const msg = `操作失敗：${formatCmsError(err)}`;
+      setListError(msg);
+      setActionAlert(msg);
+    }
   };
 
   const handleSeedStarters = async () => {
     if (!user || !isOwner) return;
     setSeeding(true);
+    setListError(null);
     try {
       await seedStarterCasesIfNeeded(user.uid, true);
+    } catch (err) {
+      console.error(err);
+      const msg = `操作失敗：${formatCmsError(err)}`;
+      setListError(msg);
+      setActionAlert(msg);
     } finally {
       setSeeding(false);
     }
@@ -632,6 +798,7 @@ export function StudioCMS({
     }
     setSavingStation(true);
     setStationError(null);
+    setActionAlert(null);
     try {
       const existing = editingStationId
         ? stations.find((s) => s.id === editingStationId)
@@ -655,7 +822,10 @@ export function StudioCMS({
       setEditingStationId(null);
       setIsCreatingStation(false);
     } catch (err) {
-      setStationError(err instanceof Error ? err.message : '儲存電腦展示區失敗');
+      console.error(err);
+      const msg = `操作失敗：${formatCmsError(err)}`;
+      setStationError(msg);
+      setActionAlert(msg);
     } finally {
       setSavingStation(false);
     }
@@ -664,24 +834,37 @@ export function StudioCMS({
   const handleMoveStationOrder = async (index: number, dir: -1 | 1) => {
     const targetIdx = index + dir;
     if (targetIdx < 0 || targetIdx >= stations.length || !user) return;
-    // Ensure starter stations are persisted before swapping order
-    const hasStarterOnly = stations.some((s) => s.ownerId === 'starter');
-    if (hasStarterOnly) {
-      await seedDefaultStationsIfNeeded(user.uid, false);
+    try {
+      // Ensure starter stations are persisted before swapping order
+      const hasStarterOnly = stations.some((s) => s.ownerId === 'starter');
+      if (hasStarterOnly) {
+        await seedDefaultStationsIfNeeded(user.uid, false);
+      }
+      const a = stations[index];
+      const b = stations[targetIdx];
+      await Promise.all([
+        updateStationSortOrder(a.id, b.sortOrder),
+        updateStationSortOrder(b.id, a.sortOrder),
+      ]);
+    } catch (err) {
+      console.error(err);
+      const msg = `操作失敗：${formatCmsError(err)}`;
+      setStationError(msg);
+      setActionAlert(msg);
     }
-    const a = stations[index];
-    const b = stations[targetIdx];
-    await Promise.all([
-      updateStationSortOrder(a.id, b.sortOrder),
-      updateStationSortOrder(b.id, a.sortOrder),
-    ]);
   };
 
   const handleSeedStations = async () => {
     if (!user || !isOwner) return;
     setSeedingStations(true);
+    setStationError(null);
     try {
       await seedDefaultStationsIfNeeded(user.uid, true);
+    } catch (err) {
+      console.error(err);
+      const msg = `操作失敗：${formatCmsError(err)}`;
+      setStationError(msg);
+      setActionAlert(msg);
     } finally {
       setSeedingStations(false);
     }
@@ -878,6 +1061,23 @@ export function StudioCMS({
               )}
             </div>
 
+            {actionAlert && (
+              <div
+                role="alert"
+                className="mx-5 mt-3 flex shrink-0 items-start justify-between gap-3 rounded-xl border border-red-400/45 bg-red-500/20 px-3.5 py-2.5 text-xs text-red-100 shadow-lg"
+              >
+                <span className="leading-relaxed font-medium">{actionAlert}</span>
+                <button
+                  type="button"
+                  onClick={() => setActionAlert(null)}
+                  className="shrink-0 rounded p-0.5 text-red-200 hover:bg-red-500/30 hover:text-white"
+                  aria-label="關閉錯誤提示"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-5">
               {tab === 'access' && isRootOwner ? (
@@ -971,13 +1171,34 @@ export function StudioCMS({
                                 可登入上傳圖片、檔案與編輯作品（無法變更權限名單）
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => void removeAuthorizedEditor(ed.email)}
-                              className="shrink-0 rounded-lg border border-red-400/30 px-2.5 py-1 text-xs font-semibold text-red-300 hover:bg-red-500/20"
-                            >
-                              撤銷權限
-                            </button>
+                            {confirmRevokeEmail === ed.email ? (
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={revokingEmail === ed.email}
+                                  onClick={() => void handleRemoveEditor(ed.email)}
+                                  className="rounded-lg bg-red-500 px-2.5 py-1 text-xs font-bold text-white hover:bg-red-600 disabled:opacity-60"
+                                >
+                                  {revokingEmail === ed.email ? '處理中...' : '確認撤銷'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={revokingEmail === ed.email}
+                                  onClick={() => setConfirmRevokeEmail(null)}
+                                  className="rounded-lg border border-white/20 px-2 py-1 text-xs text-white/75 hover:bg-white/10 disabled:opacity-50"
+                                >
+                                  取消
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRevokeEmail(ed.email)}
+                                className="shrink-0 rounded-lg border border-red-400/30 px-2.5 py-1 text-xs font-semibold text-red-300 hover:bg-red-500/20"
+                              >
+                                撤銷權限
+                              </button>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -1224,6 +1445,11 @@ export function StudioCMS({
                 </div>
               ) : tab === 'list' ? (
                 <div className="space-y-3">
+                  {listError && (
+                    <div className="rounded-lg border border-red-400/35 bg-red-500/15 px-3.5 py-2.5 text-xs text-red-200">
+                      {listError}
+                    </div>
+                  )}
                   {/* Station Filter Bar */}
                   <div className="flex flex-wrap items-center gap-1.5 pb-1">
                     <button
@@ -1372,16 +1598,24 @@ export function StudioCMS({
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
                         {confirmDeleteId === item.id ? (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await deletePortfolioCase(item);
-                              setConfirmDeleteId(null);
-                            }}
-                            className="rounded-lg bg-red-500 px-2.5 py-1 text-xs font-bold text-white hover:bg-red-600"
-                          >
-                            確認刪除
-                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={deletingCaseId === item.id}
+                              onClick={() => void handleDeleteCase(item)}
+                              className="rounded-lg bg-red-500 px-2.5 py-1 text-xs font-bold text-white hover:bg-red-600 disabled:opacity-60"
+                            >
+                              {deletingCaseId === item.id ? '刪除中...' : '確認刪除'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingCaseId === item.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded-lg border border-white/20 px-2 py-1 text-xs text-white/75 hover:bg-white/10 disabled:opacity-50"
+                            >
+                              取消
+                            </button>
+                          </div>
                         ) : (
                           <button
                             type="button"
@@ -1398,7 +1632,15 @@ export function StudioCMS({
                 </div>
               ) : (
                 /* Instagram / Blog-style Post Composer */
-                <form onSubmit={handleSubmit} className="space-y-5">
+                <form
+                  onSubmit={handleSubmit}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragTarget(null);
+                  }}
+                  className="space-y-5"
+                >
                   {formError && (
                     <div className="rounded-lg border border-red-400/30 bg-red-500/15 px-3.5 py-2.5 text-xs text-red-200">
                       {formError}
@@ -1670,28 +1912,66 @@ export function StudioCMS({
                   </div>
 
                   {/* Image Upload (PNG / JPG) */}
-                  <div className="rounded-xl border border-white/12 bg-white/5 p-4">
-                    <div className="flex items-center justify-between">
+                  <div
+                    {...createDropZoneHandlers('image', handleAddImages)}
+                    className={`rounded-xl border p-4 transition ${
+                      dragTarget === 'image'
+                        ? 'border-sky-300 bg-sky-400/15 ring-2 ring-sky-300/35'
+                        : 'border-white/12 bg-white/5'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 text-xs font-semibold text-white">
                         <ImageIcon className="h-4 w-4 text-sky-300" />
-                        <span>圖片上傳（PNG / JPG，最多 8 張）</span>
+                        <span>圖片上傳（自動壓縮 ≤1200px，最多 8 張）</span>
                       </div>
                       <button
                         type="button"
+                        disabled={compressingImages}
                         onClick={() => imgInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 rounded-md border border-white/20 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/10"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/20 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-50"
                       >
-                        <Upload className="h-3.5 w-3.5" /> 選擇圖片
+                        <Upload className="h-3.5 w-3.5" />{' '}
+                        {compressingImages ? '壓縮處理中...' : '選擇圖片'}
                       </button>
                       <input
                         ref={imgInputRef}
                         type="file"
                         multiple
-                        accept="image/png,image/jpeg,image/webp"
-                        onChange={(e) => handleAddImages(e.target.files)}
+                        accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                        onChange={(e) => {
+                          void handleAddImages(e.target.files);
+                          e.target.value = '';
+                        }}
                         className="hidden"
                       />
                     </div>
+
+                    <button
+                      type="button"
+                      disabled={compressingImages}
+                      onClick={() => imgInputRef.current?.click()}
+                      className={`mt-3 flex w-full flex-col items-center justify-center rounded-lg border border-dashed px-4 py-4 text-center transition disabled:opacity-60 ${
+                        dragTarget === 'image'
+                          ? 'border-sky-300 bg-sky-400/15 text-sky-100'
+                          : 'border-white/20 bg-black/20 text-white/65 hover:border-sky-300/60 hover:bg-white/5 hover:text-white'
+                      }`}
+                    >
+                      <Upload className="h-4 w-4 text-sky-300" />
+                      <span className="mt-1.5 text-xs font-medium">
+                        {compressingImages
+                          ? '正在依 1200px 等比例壓縮圖片，請稍候...'
+                          : dragTarget === 'image'
+                            ? '放開滑鼠即可加入圖片'
+                            : '將圖片拖曳到此處，或點擊選擇（PNG / JPG / WEBP，自動壓縮）'}
+                      </span>
+                      {newImageFiles.length > 0 && (
+                        <span className="mt-1 text-[11px] text-sky-300/80">
+                          本次新增 {newImageFiles.length} 張 · 壓縮後合計{' '}
+                          {formatFileSize(newImageFiles.reduce((sum, f) => sum + f.size, 0))}
+                        </span>
+                      )}
+                    </button>
 
                     {(keptImages.length > 0 || newImageFiles.length > 0) && (
                       <div className="mt-3 grid grid-cols-4 gap-2">
@@ -1749,8 +2029,15 @@ export function StudioCMS({
                   </div>
 
                   {/* Document Upload (PDF / DOCX / XLSX) */}
-                  <div className="rounded-xl border border-white/12 bg-white/5 p-4">
-                    <div className="flex items-center justify-between">
+                  <div
+                    {...createDropZoneHandlers('doc', handleAddDocs)}
+                    className={`rounded-xl border p-4 transition ${
+                      dragTarget === 'doc'
+                        ? 'border-sky-300 bg-sky-400/15 ring-2 ring-sky-300/35'
+                        : 'border-white/12 bg-white/5'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 text-xs font-semibold text-white">
                         <FileSpreadsheet className="h-4 w-4 text-sky-300" />
                         <span>檔案上傳（PDF / DOCX / XLSX，單檔 25MB 內）</span>
@@ -1758,7 +2045,7 @@ export function StudioCMS({
                       <button
                         type="button"
                         onClick={() => docInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 rounded-md border border-white/20 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/10"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/20 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/10"
                       >
                         <Upload className="h-3.5 w-3.5" /> 選擇檔案
                       </button>
@@ -1767,10 +2054,30 @@ export function StudioCMS({
                         type="file"
                         multiple
                         accept=".pdf,.docx,.xlsx,.doc,.xls"
-                        onChange={(e) => handleAddDocs(e.target.files)}
+                        onChange={(e) => {
+                          handleAddDocs(e.target.files);
+                          e.target.value = '';
+                        }}
                         className="hidden"
                       />
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => docInputRef.current?.click()}
+                      className={`mt-3 flex w-full flex-col items-center justify-center rounded-lg border border-dashed px-4 py-4 text-center transition ${
+                        dragTarget === 'doc'
+                          ? 'border-sky-300 bg-sky-400/15 text-sky-100'
+                          : 'border-white/20 bg-black/20 text-white/65 hover:border-sky-300/60 hover:bg-white/5 hover:text-white'
+                      }`}
+                    >
+                      <Upload className="h-4 w-4 text-sky-300" />
+                      <span className="mt-1.5 text-xs font-medium">
+                        {dragTarget === 'doc'
+                          ? '放開滑鼠即可加入檔案'
+                          : '將 PDF / DOCX / XLSX 拖曳到此處，或點擊選擇（最多 6 份）'}
+                      </span>
+                    </button>
 
                     {(keptFiles.length > 0 || newDocFiles.length > 0) && (
                       <div className="mt-3 space-y-2">
@@ -1880,7 +2187,14 @@ export function StudioCMS({
 
                   {/* Video Upload or Direct URL / Google Drive (when mediaType === 'video') */}
                   {mediaType === 'video' && (
-                    <div className="space-y-3 rounded-xl border border-white/12 bg-white/5 p-4">
+                    <div
+                      {...createDropZoneHandlers('video', handleSelectVideo)}
+                      className={`space-y-3 rounded-xl border p-4 transition ${
+                        dragTarget === 'video'
+                          ? 'border-sky-300 bg-sky-400/15 ring-2 ring-sky-300/35'
+                          : 'border-white/12 bg-white/5'
+                      }`}
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-xs font-semibold text-white">
                           <Film className="h-4 w-4 text-sky-300" />
@@ -1889,7 +2203,7 @@ export function StudioCMS({
                         <button
                           type="button"
                           onClick={() => videoInputRef.current?.click()}
-                          className="inline-flex items-center gap-1 rounded-md border border-white/20 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/10"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/20 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/10"
                         >
                           <Upload className="h-3.5 w-3.5" /> 選擇影片檔
                         </button>
@@ -1904,6 +2218,23 @@ export function StudioCMS({
                           className="hidden"
                         />
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => videoInputRef.current?.click()}
+                        className={`flex w-full flex-col items-center justify-center rounded-lg border border-dashed px-4 py-3.5 text-center transition ${
+                          dragTarget === 'video'
+                            ? 'border-sky-300 bg-sky-400/15 text-sky-100'
+                            : 'border-white/20 bg-black/20 text-white/65 hover:border-sky-300/60 hover:bg-white/5 hover:text-white'
+                        }`}
+                      >
+                        <Upload className="h-4 w-4 text-sky-300" />
+                        <span className="mt-1.5 text-xs font-medium">
+                          {dragTarget === 'video'
+                            ? '放開滑鼠即可加入影片'
+                            : '將 MP4 / WEBM / MOV 影片拖曳到此處，或點擊選擇'}
+                        </span>
+                      </button>
 
                       {(newVideoFile || assetVideoId) && (
                         <div className="flex items-center justify-between gap-2 rounded-lg border border-sky-400/35 bg-sky-500/10 px-3 py-2 text-xs">
@@ -1978,6 +2309,15 @@ export function StudioCMS({
                     </div>
                   )}
 
+                  {formError && (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-red-400/35 bg-red-500/15 px-3.5 py-2.5 text-xs text-red-200"
+                    >
+                      {formError}
+                    </div>
+                  )}
+
                   {/* Publish toggle & Submit */}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
                     <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-white/85">
@@ -2005,10 +2345,16 @@ export function StudioCMS({
                       )}
                       <button
                         type="submit"
-                        disabled={saving}
+                        disabled={saving || compressingImages}
                         className="rounded-lg bg-white px-5 py-2 text-xs font-bold text-[#081d38] transition hover:bg-[#cfe5ff] disabled:opacity-50"
                       >
-                        {saving ? '上傳與同步中...' : editingItem ? '儲存更新' : '發佈作品'}
+                        {compressingImages
+                          ? '圖片壓縮中...'
+                          : saving
+                            ? saveStepText || '上傳與儲存中...'
+                            : editingItem
+                              ? '儲存更新'
+                              : '發佈作品'}
                       </button>
                     </div>
                   </div>

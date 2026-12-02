@@ -25,7 +25,7 @@ const HX = (u: string) =>
 const CF = 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/';
 
 const ASSETS = {
-  deskPlate: resolvePublic('assets/aistudio/image_eacbf8d5.png'),
+  deskPlate: resolvePublic('assets/aistudio/image_eacbf8d5.webp'),
   casePlate: HX(CF + 'hf_20261111_001031_4a7c3fd9-2168-4219-9736-096a17bbb0e2.png'),
   badge:
     'https://images.higgs.ai/?default=1&output=webp&url=' +
@@ -34,11 +34,11 @@ const ASSETS = {
 };
 
 const GIRL_GAZE_FRAMES = [
-  resolvePublic('assets/aistudio/1_9ea8ae2f.png'),
-  resolvePublic('assets/aistudio/2_9d77c586.png'),
-  resolvePublic('assets/aistudio/3_fbc36f62.png'),
-  resolvePublic('assets/aistudio/4_f53ece89.png'),
-  resolvePublic('assets/aistudio/5_009a6150.png'),
+  resolvePublic('assets/aistudio/1_9ea8ae2f.webp'),
+  resolvePublic('assets/aistudio/2_9d77c586.webp'),
+  resolvePublic('assets/aistudio/3_fbc36f62.webp'),
+  resolvePublic('assets/aistudio/4_f53ece89.webp'),
+  resolvePublic('assets/aistudio/5_009a6150.webp'),
 ] as const;
 
 const NAV_ICONS = {

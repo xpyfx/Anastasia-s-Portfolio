@@ -1,5 +1,4 @@
 import express, { type Request, type Response } from 'express';
-import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';

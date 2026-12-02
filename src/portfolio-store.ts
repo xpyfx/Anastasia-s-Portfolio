@@ -307,6 +307,28 @@ export function makeSafeId(prefix: string): string {
 const assetCache = new Map<string, Promise<LoadedAsset>>();
 const assetMetaCache = new Map<string, PortfolioAssetMeta>();
 
+export function withTimeout<T>(promise: Promise<T>, ms: number, stepLabel: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = globalThis.setTimeout(() => {
+      reject(
+        new Error(
+          `「${stepLabel}」連線逾時（超過 ${Math.round(ms / 1000)} 秒未回應），請確認網路連線或重新整理後再試`
+        )
+      );
+    }, ms);
+    promise.then(
+      (val) => {
+        globalThis.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        globalThis.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 export async function getAssetMeta(assetId: string): Promise<PortfolioAssetMeta | null> {
   if (assetMetaCache.has(assetId)) return assetMetaCache.get(assetId)!;
   const path = `caseAssets/${assetId}`;
@@ -476,43 +498,135 @@ function arrayBufferToBase64(buf: ArrayBuffer): string {
   return btoa(binary);
 }
 
+function resolveImageMime(file: File): string {
+  if (['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    return file.type;
+  }
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  return '';
+}
+
+function loadImageElement(file: File): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error(`無法讀取圖片「${file.name}」`));
+    };
+    img.src = objectUrl;
+  });
+}
+
+function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  mime: string,
+  quality: number
+): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, mime, quality));
+}
+
+export async function compressImageToCanvasFile(
+  file: File,
+  options?: { maxWidth?: number; quality?: number; maxBytes?: number }
+): Promise<File> {
+  const srcMime = resolveImageMime(file);
+  if (!srcMime) {
+    throw new Error('僅支援 PNG、JPG 或 WEBP 圖片格式');
+  }
+
+  const maxWidth = options?.maxWidth ?? 1200;
+  const baseQuality = options?.quality ?? 0.75;
+  const maxBytes = options?.maxBytes ?? 600_000;
+
+  const img = await loadImageElement(file);
+  const naturalW = img.naturalWidth || img.width;
+  const naturalH = img.naturalHeight || img.height;
+  if (!naturalW || !naturalH) {
+    throw new Error(`圖片「${file.name}」尺寸無效`);
+  }
+
+  let targetW = naturalW;
+  let targetH = naturalH;
+  if (targetW > maxWidth) {
+    const ratio = maxWidth / targetW;
+    targetW = maxWidth;
+    targetH = Math.max(1, Math.round(naturalH * ratio));
+  }
+
+  const preferredMime = srcMime === 'image/jpeg' ? 'image/jpeg' : 'image/webp';
+  let blob: Blob | null = null;
+  let finalMime = preferredMime;
+
+  const renderAt = async (w: number, h: number, mime: string, q: number): Promise<Blob | null> => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    if (mime === 'image/jpeg') {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvasToBlob(canvas, mime, q);
+  };
+
+  blob = await renderAt(targetW, targetH, preferredMime, baseQuality);
+  if (!blob || (preferredMime === 'image/webp' && blob.type !== 'image/webp')) {
+    finalMime = 'image/jpeg';
+    blob = await renderAt(targetW, targetH, finalMime, baseQuality);
+  }
+
+  if (blob && blob.size > maxBytes) {
+    for (const q of [0.62, 0.5]) {
+      const nextBlob = await renderAt(targetW, targetH, finalMime, q);
+      if (nextBlob && nextBlob.size < blob.size) {
+        blob = nextBlob;
+      }
+      if (blob.size <= maxBytes) break;
+    }
+  }
+
+  if (!blob) {
+    return file;
+  }
+
+  const baseName = file.name.replace(/\.[^.]+$/, '') || 'image';
+  const ext = finalMime === 'image/webp' ? '.webp' : '.jpg';
+  return new File([blob], `${baseName}${ext}`, {
+    type: finalMime,
+    lastModified: Date.now(),
+  });
+}
+
 async function compressImageIfNeeded(
   file: File
 ): Promise<{ bytes: ArrayBuffer; mime: string; name: string }> {
-  const allowed = ['image/png', 'image/jpeg', 'image/webp'];
-  if (!allowed.includes(file.type)) {
+  const srcMime = resolveImageMime(file);
+  if (!srcMime) {
     throw new Error('僅支援 PNG、JPG 或 WEBP 圖片格式');
   }
-  if (file.size <= 1_200_000) {
-    return { bytes: await file.arrayBuffer(), mime: file.type, name: file.name };
+  if (file.size <= 550_000 && (srcMime === 'image/webp' || srcMime === 'image/jpeg')) {
+    return { bytes: await file.arrayBuffer(), mime: srcMime, name: file.name };
   }
-
-  const bitmap = await createImageBitmap(file);
-  const maxDim = 1800;
-  let w = bitmap.width;
-  let h = bitmap.height;
-  if (w > maxDim || h > maxDim) {
-    const ratio = Math.min(maxDim / w, maxDim / h);
-    w = Math.round(w * ratio);
-    h = Math.round(h * ratio);
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    bitmap.close();
-    return { bytes: await file.arrayBuffer(), mime: file.type, name: file.name };
-  }
-  ctx.drawImage(bitmap, 0, 0, w, h);
-  bitmap.close();
-
-  const outMime = file.type === 'image/png' ? 'image/webp' : 'image/jpeg';
-  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, outMime, 0.86));
-  if (!blob) {
-    return { bytes: await file.arrayBuffer(), mime: file.type, name: file.name };
-  }
-  return { bytes: await blob.arrayBuffer(), mime: outMime, name: file.name };
+  const compressed = await compressImageToCanvasFile(file, {
+    maxWidth: 1200,
+    quality: 0.75,
+    maxBytes: 600_000,
+  });
+  return {
+    bytes: await compressed.arrayBuffer(),
+    mime: compressed.type || srcMime,
+    name: compressed.name,
+  };
 }
 
 async function storeChunkedAsset(params: {
@@ -534,18 +648,22 @@ async function storeChunkedAsset(params: {
   const assetPath = `caseAssets/${assetId}`;
 
   try {
-    await setDoc(doc(db, 'caseAssets', assetId), {
-      id: assetId,
-      caseId: params.caseId,
-      kind: params.kind,
-      name: params.name.slice(0, 200),
-      mime: params.mime.slice(0, 150) || 'application/octet-stream',
-      size: params.bytes.byteLength,
-      chunkCount,
-      isPublic: params.isPublic,
-      ownerId: params.ownerId,
-      createdAt: serverTimestamp(),
-    });
+    await withTimeout(
+      setDoc(doc(db, 'caseAssets', assetId), {
+        id: assetId,
+        caseId: params.caseId,
+        kind: params.kind,
+        name: params.name.slice(0, 200),
+        mime: params.mime.slice(0, 150) || 'application/octet-stream',
+        size: params.bytes.byteLength,
+        chunkCount,
+        isPublic: params.isPublic,
+        ownerId: params.ownerId,
+        createdAt: serverTimestamp(),
+      }),
+      25_000,
+      `建立檔案索引 (${params.name})`
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, assetPath);
   }
@@ -564,7 +682,7 @@ async function storeChunkedAsset(params: {
           ownerId: params.ownerId,
         });
       }
-      await batch.commit();
+      await withTimeout(batch.commit(), 45_000, `上傳檔案資料 (${params.name})`);
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, chunkPath);
@@ -665,15 +783,24 @@ export async function uploadVideoAsset(
 export async function updateAssetVisibility(assetId: string, isPublic: boolean): Promise<void> {
   const assetPath = `caseAssets/${assetId}`;
   try {
-    const metaSnap = await getDoc(doc(db, 'caseAssets', assetId));
+    const metaSnap = await withTimeout(
+      getDoc(doc(db, 'caseAssets', assetId)),
+      15_000,
+      '讀取附件公開狀態'
+    );
     if (!metaSnap.exists()) return;
     const meta = metaSnap.data() as PortfolioAssetMeta;
-    await updateDoc(doc(db, 'caseAssets', assetId), { isPublic });
+    if (meta.isPublic === isPublic) return;
+    await withTimeout(
+      updateDoc(doc(db, 'caseAssets', assetId), { isPublic }),
+      20_000,
+      '更新附件公開狀態'
+    );
     const batch = writeBatch(db);
     for (let i = 0; i < meta.chunkCount; i++) {
       batch.update(doc(db, 'caseAssets', assetId, 'chunks', `c_${i}`), { isPublic });
     }
-    await batch.commit();
+    await withTimeout(batch.commit(), 25_000, '同步附件區塊狀態');
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, assetPath);
   }
@@ -994,7 +1121,9 @@ export interface SaveCasePayload {
   removedAssetIds: string[];
   links: CloudLinkItem[];
   published: boolean;
+  wasPublished?: boolean;
   sortOrder: number;
+  onProgress?: (label: string) => void;
 }
 
 export async function savePortfolioCase(
@@ -1002,11 +1131,14 @@ export async function savePortfolioCase(
   ownerId: string,
   isEdit: boolean
 ): Promise<string> {
+  const report = payload.onProgress;
   const caseId = payload.id && /^[a-zA-Z0-9_-]+$/.test(payload.id) ? payload.id : makeSafeId('case');
   const stationId =
     payload.stationId && /^[a-zA-Z0-9_-]{1,64}$/.test(payload.stationId)
       ? payload.stationId
       : 'station_1';
+
+  const visibilityUnchanged = isEdit && payload.wasPublished === payload.published;
 
   const existingVideoAssetId = extractAssetVideoId(payload.videoUrl);
   let safeVideoUrl = existingVideoAssetId
@@ -1014,6 +1146,7 @@ export async function savePortfolioCase(
     : sanitizeHttpUrl(payload.videoUrl).slice(0, 500);
 
   if (payload.newVideoFile) {
+    report?.('上傳影片中...');
     const uploadedVidId = await uploadVideoAsset(
       caseId,
       payload.newVideoFile,
@@ -1021,7 +1154,7 @@ export async function savePortfolioCase(
       payload.published
     );
     safeVideoUrl = `asset://${uploadedVidId}`;
-  } else if (existingVideoAssetId) {
+  } else if (existingVideoAssetId && !visibilityUnchanged) {
     await updateAssetVisibility(existingVideoAssetId, payload.published);
   }
 
@@ -1037,80 +1170,121 @@ export async function savePortfolioCase(
     .filter((l) => l.label && l.url)
     .slice(0, 5);
 
-  const uploadedImgIds: string[] = [];
-  for (const imgFile of payload.newImageFiles.slice(0, Math.max(0, 8 - payload.keptImageAssetIds.length))) {
-    const aid = await uploadImageAsset(caseId, imgFile, ownerId, payload.published);
-    uploadedImgIds.push(aid);
+  const imgFilesToUpload = payload.newImageFiles.slice(
+    0,
+    Math.max(0, 8 - payload.keptImageAssetIds.length)
+  );
+  let imgDone = 0;
+  if (imgFilesToUpload.length > 0) {
+    report?.(`上傳圖片中 (0/${imgFilesToUpload.length})...`);
   }
+  const uploadedImgIds = await Promise.all(
+    imgFilesToUpload.map(async (imgFile) => {
+      const aid = await uploadImageAsset(caseId, imgFile, ownerId, payload.published);
+      imgDone += 1;
+      report?.(`上傳圖片中 (${imgDone}/${imgFilesToUpload.length})...`);
+      return aid;
+    })
+  );
 
-  const uploadedDocIds: string[] = [];
-  for (const docFile of payload.newDocFiles.slice(0, Math.max(0, 6 - payload.keptFileAssetIds.length))) {
-    const aid = await uploadDocumentAsset(caseId, docFile, ownerId, payload.published);
-    uploadedDocIds.push(aid);
+  const docFilesToUpload = payload.newDocFiles.slice(
+    0,
+    Math.max(0, 6 - payload.keptFileAssetIds.length)
+  );
+  let docDone = 0;
+  if (docFilesToUpload.length > 0) {
+    report?.(`上傳檔案中 (0/${docFilesToUpload.length})...`);
   }
+  const uploadedDocIds = await Promise.all(
+    docFilesToUpload.map(async (docFile) => {
+      const aid = await uploadDocumentAsset(caseId, docFile, ownerId, payload.published);
+      docDone += 1;
+      report?.(`上傳檔案中 (${docDone}/${docFilesToUpload.length})...`);
+      return aid;
+    })
+  );
 
   const imageAssetIds = [...payload.keptImageAssetIds, ...uploadedImgIds].slice(0, 8);
   const fileAssetIds = [...payload.keptFileAssetIds, ...uploadedDocIds].slice(0, 6);
 
-  for (const aid of [...payload.keptImageAssetIds, ...payload.keptFileAssetIds]) {
-    await updateAssetVisibility(aid, payload.published);
+  if (!visibilityUnchanged) {
+    const keptIds = [...payload.keptImageAssetIds, ...payload.keptFileAssetIds];
+    if (keptIds.length > 0) {
+      report?.('同步附件公開設定中...');
+      await Promise.all(keptIds.map((aid) => updateAssetVisibility(aid, payload.published)));
+    }
   }
 
-  for (const rid of payload.removedAssetIds) {
-    await deleteAssetAndChunks(rid);
+  if (payload.removedAssetIds.length > 0) {
+    await Promise.all(
+      payload.removedAssetIds.map((rid) =>
+        deleteAssetAndChunks(rid).catch((err) => {
+          console.warn('清理已移除附件時發生非致命錯誤:', rid, err);
+        })
+      )
+    );
   }
 
   const title = payload.title.trim().slice(0, 60) || 'UNTITLED CASE';
   const keyLabel = payload.keyLabel.trim().slice(0, 48) || `// ${title.toLowerCase().slice(0, 30)}`;
   const description = payload.description.trim().slice(0, 1200) || '— portfolio work.';
 
+  report?.('寫入作品資料中...');
   const path = `cases/${caseId}`;
   try {
     if (isEdit) {
-      await updateDoc(doc(db, 'cases', caseId), {
-        title,
-        row1: payload.row1.trim().slice(0, 48),
-        row2: payload.row2.trim().slice(0, 48),
-        row3: payload.row3.trim().slice(0, 24),
-        keyLabel,
-        description,
-        mediaType: payload.mediaType,
-        stationId,
-        videoUrl: safeVideoUrl,
-        youtubeUrl: safeYtUrl,
-        youtubeId,
-        youtubeThumb,
-        imageAssetIds,
-        fileAssetIds,
-        links: safeLinks,
-        published: payload.published,
-        sortOrder: payload.sortOrder,
-        updatedAt: serverTimestamp(),
-      });
+      await withTimeout(
+        updateDoc(doc(db, 'cases', caseId), {
+          title,
+          row1: payload.row1.trim().slice(0, 48),
+          row2: payload.row2.trim().slice(0, 48),
+          row3: payload.row3.trim().slice(0, 24),
+          keyLabel,
+          description,
+          mediaType: payload.mediaType,
+          stationId,
+          videoUrl: safeVideoUrl,
+          youtubeUrl: safeYtUrl,
+          youtubeId,
+          youtubeThumb,
+          imageAssetIds,
+          fileAssetIds,
+          links: safeLinks,
+          published: payload.published,
+          sortOrder: payload.sortOrder,
+          updatedAt: serverTimestamp(),
+        }),
+        25_000,
+        '儲存作品更新'
+      );
     } else {
-      await setDoc(doc(db, 'cases', caseId), {
-        id: caseId,
-        title,
-        row1: payload.row1.trim().slice(0, 48),
-        row2: payload.row2.trim().slice(0, 48),
-        row3: payload.row3.trim().slice(0, 24),
-        keyLabel,
-        description,
-        mediaType: payload.mediaType,
-        stationId,
-        videoUrl: safeVideoUrl,
-        youtubeUrl: safeYtUrl,
-        youtubeId,
-        youtubeThumb,
-        imageAssetIds,
-        fileAssetIds,
-        links: safeLinks,
-        published: payload.published,
-        sortOrder: payload.sortOrder,
-        ownerId,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await withTimeout(
+        setDoc(doc(db, 'cases', caseId), {
+          id: caseId,
+          title,
+          row1: payload.row1.trim().slice(0, 48),
+          row2: payload.row2.trim().slice(0, 48),
+          row3: payload.row3.trim().slice(0, 24),
+          keyLabel,
+          description,
+          mediaType: payload.mediaType,
+          stationId,
+          videoUrl: safeVideoUrl,
+          youtubeUrl: safeYtUrl,
+          youtubeId,
+          youtubeThumb,
+          imageAssetIds,
+          fileAssetIds,
+          links: safeLinks,
+          published: payload.published,
+          sortOrder: payload.sortOrder,
+          ownerId,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }),
+        25_000,
+        '發佈新作品'
+      );
     }
   } catch (error) {
     handleFirestoreError(error, isEdit ? OperationType.UPDATE : OperationType.CREATE, path);
@@ -1122,31 +1296,40 @@ export async function savePortfolioCase(
 export async function updateCaseSortOrder(caseId: string, sortOrder: number): Promise<void> {
   const path = `cases/${caseId}`;
   try {
-    await updateDoc(doc(db, 'cases', caseId), {
-      sortOrder,
-      updatedAt: serverTimestamp(),
-    });
+    await withTimeout(
+      updateDoc(doc(db, 'cases', caseId), {
+        sortOrder,
+        updatedAt: serverTimestamp(),
+      }),
+      15_000,
+      '更新排序'
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
 export async function deletePortfolioCase(item: PortfolioCase): Promise<void> {
+  const path = `cases/${item.id}`;
+  try {
+    await withTimeout(deleteDoc(doc(db, 'cases', item.id)), 20_000, '刪除作品');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+
   const videoAssetId = extractAssetVideoId(item.videoUrl);
   const allAssetIds = [
     ...item.imageAssetIds,
     ...item.fileAssetIds,
     ...(videoAssetId ? [videoAssetId] : []),
   ];
-  for (const aid of allAssetIds) {
-    await deleteAssetAndChunks(aid);
-  }
-  const path = `cases/${item.id}`;
-  try {
-    await deleteDoc(doc(db, 'cases', item.id));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  await Promise.all(
+    allAssetIds.map((aid) =>
+      deleteAssetAndChunks(aid).catch((err) => {
+        console.warn('清理作品附件時發生非致命錯誤:', aid, err);
+      })
+    )
+  );
 }
 
 export function formatFileSize(bytes: number): string {

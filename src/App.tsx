@@ -166,6 +166,15 @@ export default function App() {
         isRootOwner={accessState.isRootOwner}
         cases={cases}
         stations={stations}
+        onCaseDeleted={(deletedId) => {
+          setCases((prev) => {
+            const filtered = prev.filter((c) => c.id !== deletedId);
+            const next = filtered.length > 0 ? filtered : STARTER_CASES;
+            const pub = next.filter((c) => c.published);
+            engineRef.current?.setCases(pub.length > 0 ? pub : STARTER_CASES);
+            return next;
+          });
+        }}
         onPreviewCase={(caseId) => {
           void engineRef.current?.jumpToCase(caseId);
         }}
